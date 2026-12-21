@@ -137,11 +137,11 @@ const KEY_FILE = process.env.SMARTLEAD_ENV_FILE || (CONFIG.smartleadEnvFile || "
 const plain = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, ""), MINE = (CONFIG.myClients || []).map(plain), isMine = c => MINE.some(k => plain(c.company).includes(k) || plain(c.name).includes(k));
 // Demo data: made-up clients and numbers, for trying the viewer without a Smartlead account (open the page with ?demo=1).
 const DEMO = (() => { let seed = 7; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
-  const firms = [["Northwind Labs", "Ava Lindqvist", 34], ["Halcyon Freight", "Marcus Bell", 21], ["Pinecrest Legal", "Priya Raman", 14], ["Brightloop", "Jonas Weber", 12], ["Tidewater Health", "Elena Sousa", 9], ["Quillfeather", "Sam Okafor", 6], ["Kestrel Analytics", "Mina Park", 5], ["Fable & Finch", "Tom Hale", 3], ["Orbit Payroll", "Lucia Ferrer", 2], ["Emberline", "Noah Brandt", 0], ["Saltmarsh Studio", "Iris Novak", 0]];
-  const topics = ["CFO outreach", "Series A founders", "Webinar follow-up", "UK retail", "DACH expansion", "Win-back", "Event invite", "Partner intro", "Case study", "Free audit"], months = ["October", "November", "December"];
+  const firms = [["Meridian Logistics", "Daniel Hughes", 34], ["Carter & Lowe Recruitment", "Sophie Carter", 21], ["Ashford Legal", "James Whitmore", 14], ["Ledgerly", "Hannah Schmidt", 12], ["Oakwell Dental Group", "Dr. Rachel Moore", 9], ["Summit HR", "Michael Torres", 6], ["Clearview Analytics", "Emily Chen", 5], ["Harbour Street Studio", "Oliver Bennett", 3], ["PayBridge", "Laura Martins", 2], ["Northgate Insurance", "Peter Lang", 0], ["Brightside Marketing", "Anna Kowalski", 0]];
+  const topics = ["CFOs, 50-200 staff", "Ops Directors UK", "Webinar no-shows", "Retail chains DACH", "Lapsed customers", "HR leads, SaaS", "Trade show follow-up", "Founders, Series A", "Agency owners US", "Finance teams, Nordics"], months = ["October", "November", "December"];
   let id = 1000; const numbers = new Map();
   const list = firms.map(([company, name, n], i) => ({ name, company, mine: i === 2 || i === 4 || i === 9, active: n, campaigns: Array.from({ length: n }, (_, k) => { const sent = 400 + Math.floor(r() * 9000), contacted = Math.floor(sent / (1 + Math.floor(r() * 3)));
-    numbers.set(++id, { positive: Math.floor(contacted * r() * 0.03), sent, contacted, bounced: Math.floor(contacted * r() * 0.05) }); return { id, name: `${company}: ${topics[(k + i) % topics.length]} | ${months[k % 3]} V${1 + k % 3}` }; }) }));
+    numbers.set(++id, { positive: Math.floor(contacted * r() * 0.03), sent, contacted, bounced: Math.floor(contacted * r() * 0.05) }); return { id, name: `${company.split(" ")[0]} | ${topics[(k + i) % topics.length]} | ${months[k % 3].slice(0, 3)} | V${1 + k % 3}` }; }) }));
   return { list, numbers }; })();
 
 const UNATTACHED = CONFIG.unattachedClients || []; // [{ company, contact, campaignsStartWith }]
