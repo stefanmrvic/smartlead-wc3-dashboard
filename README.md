@@ -1,0 +1,85 @@
+<h1 align="center">Smartlead × Warcraft III dashboard</h1>
+
+<p align="center"><b>Your cold-email clients as bases around the Frozen Throne.</b><br>
+One base per client · one building per active campaign · live numbers on click.</p>
+
+<p align="center"><img src="docs/overview.jpg" alt="Every client as a base around the glacier" width="900"></p>
+
+> The screenshots use the built-in demo data (made-up clients and numbers).
+
+## What you are looking at
+
+| On the map | Means |
+| --- | --- |
+| **A platform with a flag** | One Smartlead client. The flag carries the company name. |
+| **A building** | One *active* campaign, named after it. More campaigns, bigger platform. |
+| **The hero** | The client's point of contact. |
+| **Workers running to the gold mine** | One per campaign, carrying its emails. The envelope over the mine means mail is going out. |
+| **An empty platform** | A client with nothing running right now. |
+
+<p align="center"><img src="docs/base.jpg" alt="A client base with its campaigns and the numbers panel" width="900"></p>
+
+Click any building to see that campaign's **positive replies, emails sent, leads contacted and bounce rate**. Click the flag, hall, mine or hero for the client's totals across all active campaigns.
+
+<p align="center"><img src="docs/frozen-throne.jpg" alt="The Lich King frozen in front of the throne" width="900"></p>
+
+In the middle, the Lich King waits in his block of ice. **Awaken the Lich King** makes every hero fire a beam at it until he breaks out.
+
+## Features
+
+- **All clients / My clients** dropdown, top left
+- The four largest clients take the map's own platforms beside the glacier; the rest are placed around them
+- Platforms are cut into the original map, so its forests, walls and snow stay as they are
+- Fog of war that lifts where the camera looks, original Warcraft III selection panel with portrait
+- Rechecks Smartlead every five minutes and rebuilds when a campaign starts or stops
+- The API key is read by the local server only and never reaches the browser
+
+## Run it
+
+You need **Node 18+** and your own installed copy of **Warcraft III** (classic, with The Frozen Throne). No game files are in this repository; the server reads them from your install.
+
+```bash
+npm install
+```
+
+```bash
+WC3_DIR="/path/to/Warcraft III" npm start
+```
+
+Then open http://localhost:8791/?demo=1 for the demo data. The port can be changed with `PORT`.
+
+### Use your own Smartlead account
+
+Put your key in a `.env` file next to `server.mjs` (it is git-ignored), then open the page without `?demo=1`:
+
+```
+SMARTLEAD_API_KEY=your-key
+```
+
+Optionally copy `config.example.json` to `config.json` to set:
+
+| Setting | What it does |
+| --- | --- |
+| `myClients` | Names shown under **My clients** (matched against company or account name) |
+| `unattachedClients` | Clients whose campaigns are not attached to a Smartlead client account, recognised by how their campaign names start |
+| `smartleadEnvFile` | Another `.env` file to read the key from |
+
+## Controls
+
+| Input | Action |
+| --- | --- |
+| Click | Select |
+| Drag | Look around |
+| Right-drag / WASD | Move |
+| Wheel | Zoom |
+
+## How the numbers are defined
+
+- **Positive replies**: leads Smartlead has marked *interested*
+- **Emails sent**: every email sent, follow-ups included
+- **Leads contacted**: leads who received at least one email
+- **Bounce rate**: bounces ÷ leads contacted
+
+## Credits
+
+Rendering by [mdx-m3-viewer](https://github.com/flowtsohg/mdx-m3-viewer). Warcraft III and all its art, models and maps are the property of Blizzard Entertainment; this is an unofficial fan project and ships none of them.

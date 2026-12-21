@@ -1,0 +1,1299 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Map viewer</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1117; color: #e8eef5; font: 13px/1.4 -apple-system, "Segoe UI", sans-serif; }
+  canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: grab; }
+  canvas:active { cursor: grabbing; }
+  #hud { position: fixed; left: 12px; top: 10px; padding: 8px 12px; background: rgba(10, 14, 20, .72); border: 1px solid rgba(255, 255, 255, .14); border-radius: 8px; pointer-events: none; }
+  #hud b { font-size: 15px; }
+  #view { pointer-events: auto; font: 600 15px system-ui, sans-serif; color: #fff; background: rgba(255, 255, 255, .08); border: 1px solid rgba(255, 255, 255, .25); border-radius: 6px; padding: 3px 6px; margin-bottom: 4px; cursor: pointer; }
+  #view option { color: #000; }
+  #hud span { opacity: .8; }
+  #bar { position: fixed; right: 12px; top: 10px; display: flex; gap: 6px; }
+  button { font: inherit; color: inherit; padding: 6px 10px; border-radius: 6px; border: 1px solid rgba(255, 255, 255, .2); background: rgba(10, 14, 20, .72); cursor: pointer; }
+  button:hover { background: rgba(40, 52, 68, .9); }
+  #ring { position: fixed; left: 0; top: 0; border: 2px solid #2bff3a; border-radius: 50%; box-shadow: 0 0 6px #0c0, inset 0 0 6px rgba(0, 255, 0, .5); pointer-events: none; display: none; }
+    #console { position: fixed; left: 50%; bottom: 0; transform: translateX(-50%); width: min(100vw, 624px); display: none; pointer-events: none; user-select: none;
+    font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; color: #fff; text-shadow: 0 1px 2px #000; }
+  #console > img.frame { display: block; width: 100%; }
+  #console .slot { position: absolute; box-sizing: border-box; }
+  #console .slot img { width: 100%; height: 100%; display: block; }
+  #console .cmd { pointer-events: auto; cursor: pointer; }
+  #console .cmd img { outline: 1px solid #000; }
+  #console .cmd:hover img { filter: brightness(1.35); }
+  #console .bar { position: absolute; text-align: center; font-weight: bold; font-size: .92em; line-height: 1; white-space: nowrap; }
+  #console .hp { color: #2bff3a; } #console .mp { color: #6aa8ff; }
+  #console .card { position: absolute; display: flex; flex-direction: column; align-items: center; justify-content: center; text-align: center; overflow: hidden; }
+  #console .name { color: #fff; font-size: 1.45em; font-weight: bold; letter-spacing: .02em; }
+  #console .sub { color: #ffcc00; font-size: .95em; }
+  #console .stats { display: flex; gap: 1.6em; margin-top: .8em; font-size: 1em; text-align: left; }
+  #console .kpis { display: grid; grid-template-columns: repeat(4, auto); gap: .1em 1.5em; margin-top: .7em; font-size: 1.05em; }
+  #console .kpis b { display: block; color: #ffcc00; font-weight: normal; font-size: .82em; } #console .kpis span, #console .kpis i { grid-column: 1 / -1; color: #bbb; font-size: .85em; }
+  #console .name { max-width: 96%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  #console .stat { display: flex; align-items: center; gap: .5em; }
+  #console .stat img { width: 2.3em; height: 2.3em; }
+  #console .stat b { color: #ffcc00; font-weight: normal; display: block; }
+  #console .map { z-index: -1; background: #000; } #console .map img { object-fit: contain; }
+  #console .dark { background: #000; }
+  #snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  #snow i { position: absolute; top: -10px; width: 4px; height: 4px; border-radius: 50%; background: #fff; opacity: .7; filter: blur(.5px); animation: snowfall linear infinite; }
+  @keyframes snowfall { to { transform: translate(60px, 105vh); } }
+  #names { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+  .nameplate { position: absolute; left: 0; top: 0; display: none; font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; font-weight: bold; letter-spacing: .06em; white-space: nowrap; color: #fff;
+    text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 8px var(--c), 0 0 16px var(--c); animation: nameglow 2.6s ease-in-out infinite; }
+  .nameplate.banner { color: #ffe9a8; letter-spacing: .1em; text-transform: uppercase; }
+  .nameplate.on { text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 8px #fff, 0 0 14px var(--c), 0 0 26px var(--c); }
+  .namebeam { position: absolute; left: 0; top: 0; display: none; width: 3px; border-radius: 2px; transform-origin: 50% 0;
+    background: linear-gradient(to bottom, var(--c), transparent), repeating-linear-gradient(to top, transparent 0 14px, rgba(255, 255, 255, .85) 14px 20px); background-size: 100% 100%, 100% 60px;
+    box-shadow: 0 0 6px var(--c), 0 0 12px var(--c); opacity: .75; animation: namerise 1.4s linear infinite; mask-image: linear-gradient(to bottom, #000, transparent); -webkit-mask-image: linear-gradient(to bottom, #000, transparent); }
+  .post { position: absolute; left: 0; top: 0; display: none; filter: drop-shadow(0 0 4px #ffd24a) drop-shadow(0 2px 2px #000); }
+  .post svg { display: block; width: 100%; } .post .main { animation: postbob 1.6s ease-in-out infinite; }
+  .post .fly { position: absolute; left: 30%; top: 0; width: 40%; opacity: 0; animation: postfly 2.4s ease-out infinite; } .post .f2 { animation-delay: .8s; } .post .f3 { animation-delay: 1.6s; }
+  @keyframes postbob { 50% { transform: translateY(-18%) rotate(-4deg); } }
+  @keyframes postfly { 0% { opacity: 0; transform: translate(0, 0) scale(.6); } 15% { opacity: 1; } 100% { opacity: 0; transform: translate(160%, -260%) scale(1) rotate(18deg); } }
+  .post .f2 { --x: -1; } .post .f2 svg { transform: scaleX(-1); }
+  @keyframes nameglow { 50% { filter: brightness(1.35); } }
+  @keyframes namerise { to { background-position: 0 0, 0 -60px; } }
+  #tip { position: fixed; display: none; padding: 5px 9px; background: rgba(0, 0, 0, .88); border: 1px solid #8a7335; border-radius: 3px; color: #ffcc00; font: 13px Georgia, serif; pointer-events: none; z-index: 5; }
+</style>
+</head>
+<body>
+<canvas id="c"></canvas>
+<div id="hud"><b id="mapname" hidden>Map</b><select id="view" aria-label="Which clients to show"><option value="all">All clients</option><option value="mine">My clients</option></select><br><span id="status">Loading game data…</span><br><span>Click: select · drag: look around · right-drag / WASD: move · wheel: zoom</span></div>
+<div id="bar"><button id="fog">Fog of war: on</button><button id="lich" hidden>Awaken the Lich King</button><button id="base">Next base</button><button id="over">Overview</button><button id="top">Top-down</button></div>
+<div id="snow"></div><div id="names"></div><div id="ring"></div>
+<div id="console"></div><div id="tip"></div>
+<script src="viewer.min.js"></script>
+<script>
+const canvas = document.getElementById("c"), status = document.getElementById("status");
+const solver = p => "game/" + encodeURI(String(p).replace(/\\/g, "/").toLowerCase());
+const viewer = new ModelViewer.viewer.handlers.War3MapViewer(canvas, solver, false);
+window.viewer = viewer;
+viewer.on("error", e => console.warn("viewer error:", e.error, e.reason || ""));
+
+/* ---- terrain shaders: the library's own, plus baked shadows (war3map.shd), slope shading and a black map border ---- */
+const SHADE = `
+uniform sampler2D u_shadow;
+uniform sampler2D u_fog;  // fog of war: brightness multiplier: FOG_MIN = never seen, 1 = in view
+uniform vec4 u_mapRect;   // full map: min x, min y, width, height (world units)
+uniform vec4 u_playRect;  // playable area: min x, min y, max x, max y
+vec3 shade(vec3 color, vec2 world) {
+  if (world.x < u_playRect.x || world.y < u_playRect.y || world.x > u_playRect.z || world.y > u_playRect.w) return vec3(0.0);
+  vec2 uv = (world - u_mapRect.xy) / u_mapRect.zw;
+  float s = texture2D(u_shadow, uv).a;
+  return color * mix(1.0, 0.5, s) * texture2D(u_fog, uv).a;
+}`;
+const GROUND_VERT = `
+uniform mat4 u_VP; uniform sampler2D u_heightMap; uniform vec2 u_size; uniform vec2 u_offset; uniform bool u_extended[14]; uniform float u_baseTileset;
+attribute vec2 a_position; attribute float a_InstanceID; attribute vec4 a_textures; attribute vec4 a_variations;
+varying vec4 v_tilesets; varying vec2 v_uv[4]; varying vec3 v_normal; varying vec2 v_world;
+vec2 getCell(float variation) {
+  if (variation < 16.0) return vec2(mod(variation, 4.0), floor(variation / 4.0));
+  variation -= 16.0; return vec2(4.0 + mod(variation, 4.0), floor(variation / 4.0));
+}
+vec2 getUV(vec2 position, bool extended, float variation) {
+  vec2 cell = getCell(variation), cellSize = vec2(extended ? 0.125 : 0.25, 0.25), uv = vec2(position.x, 1.0 - position.y), pixelSize = vec2(1.0 / 512.0, 1.0 / 256.0);
+  return clamp((cell + uv) * cellSize, cell * cellSize + pixelSize, (cell + 1.0) * cellSize - pixelSize);
+}
+void main() {
+  vec4 textures = a_textures - u_baseTileset;
+  if (textures[0] > 0.0 || textures[1] > 0.0 || textures[2] > 0.0 || textures[3] > 0.0) {
+    v_tilesets = textures;
+    v_uv[0] = getUV(a_position, u_extended[int(textures[0]) - 1], a_variations[0]);
+    v_uv[1] = getUV(a_position, u_extended[int(textures[1]) - 1], a_variations[1]);
+    v_uv[2] = getUV(a_position, u_extended[int(textures[2]) - 1], a_variations[2]);
+    v_uv[3] = getUV(a_position, u_extended[int(textures[3]) - 1], a_variations[3]);
+    vec2 corner = vec2(mod(a_InstanceID, u_size.x), floor(a_InstanceID / u_size.x)), base = corner + a_position;
+    float height = texture2D(u_heightMap, base / u_size).a;
+    float hL = texture2D(u_heightMap, (base - vec2(1.0, 0.0)) / u_size).a, hR = texture2D(u_heightMap, (base + vec2(1.0, 0.0)) / u_size).a;
+    float hD = texture2D(u_heightMap, (base - vec2(0.0, 1.0)) / u_size).a, hU = texture2D(u_heightMap, (base + vec2(0.0, 1.0)) / u_size).a;
+    v_normal = normalize(vec3(hL - hR, hD - hU, 2.0));
+    v_world = base * 128.0 + u_offset;
+    gl_Position = u_VP * vec4(v_world, height * 128.0, 1.0);
+  } else {
+    v_tilesets = vec4(0.0); v_uv[0] = vec2(0.0); v_uv[1] = vec2(0.0); v_uv[2] = vec2(0.0); v_uv[3] = vec2(0.0); v_normal = vec3(0.0); v_world = vec2(0.0); gl_Position = vec4(0.0);
+  }
+}`;
+const GROUND_FRAG = `precision mediump float;
+uniform sampler2D u_tilesets[14]; // 14 + shadow + fog = the 16 samplers a fragment shader is guaranteed
+varying vec4 v_tilesets; varying vec2 v_uv[4]; varying vec3 v_normal; varying vec2 v_world;
+${SHADE}
+const vec3 lightDirection = normalize(vec3(-0.3, -0.3, 0.6));
+vec4 sample(float tileset, vec2 uv) {
+  int i = int(tileset - 0.6);
+  ${Array.from({ length: 14 }, (_, i) => `if (i == ${i}) return texture2D(u_tilesets[${i}], uv);`).join("\n  ")}
+  return vec4(0.0);
+}
+vec4 blend(vec4 color, float tileset, vec2 uv) { vec4 texel = sample(tileset, uv); return mix(color, texel, texel.a); }
+void main() {
+  vec4 color = sample(v_tilesets[0], v_uv[0]);
+  if (v_tilesets[1] > 0.5) color = blend(color, v_tilesets[1], v_uv[1]);
+  if (v_tilesets[2] > 0.5) color = blend(color, v_tilesets[2], v_uv[2]);
+  if (v_tilesets[3] > 0.5) color = blend(color, v_tilesets[3], v_uv[3]);
+  float slope = clamp(dot(normalize(v_normal), lightDirection) + 0.18, 0.84, 1.08);
+  gl_FragColor = vec4(shade(color.rgb * slope, v_world), 1.0);
+}`;
+const CLIFF_VERT = `
+uniform mat4 u_VP; uniform sampler2D u_heightMap; uniform vec2 u_pixel; uniform vec2 u_centerOffset;
+attribute vec3 a_position; attribute vec3 a_normal; attribute vec2 a_uv; attribute vec3 a_instancePosition; attribute float a_instanceTexture;
+varying vec3 v_normal; varying vec2 v_uv; varying float v_texture; varying vec3 v_position;
+void main() {
+  vec2 halfPixel = u_pixel * 0.5;
+  vec2 corner = floor((a_instancePosition.xy - vec2(1.0, 0.0) - u_centerOffset.xy) / 128.0);
+  float bottomLeft = texture2D(u_heightMap, corner * u_pixel + halfPixel).a, bottomRight = texture2D(u_heightMap, (corner + vec2(1.0, 0.0)) * u_pixel + halfPixel).a;
+  float topLeft = texture2D(u_heightMap, (corner + vec2(0.0, 1.0)) * u_pixel + halfPixel).a, topRight = texture2D(u_heightMap, (corner + vec2(1.0, 1.0)) * u_pixel + halfPixel).a;
+  float bottom = mix(bottomRight, bottomLeft, -a_position.x / 128.0), top = mix(topRight, topLeft, -a_position.x / 128.0), height = mix(bottom, top, a_position.y / 128.0);
+  v_normal = a_normal; v_uv = a_uv; v_texture = a_instanceTexture;
+  v_position = a_position + vec3(a_instancePosition.xy, a_instancePosition.z + height * 128.0);
+  gl_Position = u_VP * vec4(v_position, 1.0);
+}`;
+const CLIFF_FRAG = `precision mediump float;
+uniform sampler2D u_texture1; uniform sampler2D u_texture2;
+varying vec3 v_normal; varying vec2 v_uv; varying float v_texture; varying vec3 v_position;
+${SHADE}
+const vec3 lightDirection = normalize(vec3(-0.3, -0.3, 0.6));
+void main() {
+  vec4 color = int(v_texture + 0.1) == 0 ? texture2D(u_texture1, v_uv) : texture2D(u_texture2, v_uv);
+  float light = clamp(dot(normalize(v_normal), lightDirection) * 0.45 + 0.68, 0.6, 1.1);
+  gl_FragColor = vec4(shade(color.rgb * light, v_position.xy), color.a);
+}`;
+const WATER_VERT = `
+uniform mat4 u_VP; uniform sampler2D u_heightMap; uniform sampler2D u_waterHeightMap; uniform vec2 u_size; uniform vec2 u_offset; uniform float u_offsetHeight;
+uniform vec4 u_minDeepColor; uniform vec4 u_maxDeepColor; uniform vec4 u_minShallowColor; uniform vec4 u_maxShallowColor;
+attribute vec2 a_position; attribute float a_InstanceID; attribute float a_isWater;
+varying vec2 v_uv; varying vec4 v_color; varying vec2 v_world;
+const float minDepth = 10.0 / 128.0; const float deepLevel = 64.0 / 128.0; const float maxDepth = 72.0 / 128.0;
+void main() {
+  if (a_isWater > 0.5) {
+    v_uv = a_position;
+    vec2 corner = vec2(mod(a_InstanceID, u_size.x), floor(a_InstanceID / u_size.x)), base = corner + a_position;
+    float height = texture2D(u_heightMap, base / u_size).a, waterHeight = texture2D(u_waterHeightMap, base / u_size).a + u_offsetHeight;
+    float value = clamp(waterHeight - height, 0.0, 1.0);
+    if (value <= deepLevel) { value = max(0.0, value - minDepth) / (deepLevel - minDepth); v_color = mix(u_minShallowColor, u_maxShallowColor, value) / 255.0; }
+    else { value = clamp(value - deepLevel, 0.0, maxDepth - deepLevel) / (maxDepth - deepLevel); v_color = mix(u_minDeepColor, u_maxDeepColor, value) / 255.0; }
+    v_world = base * 128.0 + u_offset;
+    gl_Position = u_VP * vec4(v_world, waterHeight * 128.0, 1.0);
+  } else { v_uv = vec2(0.0); v_color = vec4(0.0); v_world = vec2(0.0); gl_Position = vec4(0.0); }
+}`;
+const WATER_FRAG = `precision mediump float;
+uniform sampler2D u_waterTexture; uniform sampler2D u_fog; uniform vec4 u_mapRect; uniform vec4 u_playRect;
+varying vec2 v_uv; varying vec4 v_color; varying vec2 v_world;
+void main() {
+  vec4 color = texture2D(u_waterTexture, v_uv) * v_color;
+  float fog = texture2D(u_fog, (v_world - u_mapRect.xy) / u_mapRect.zw).a;
+  if (v_world.x < u_playRect.x || v_world.y < u_playRect.y || v_world.x > u_playRect.z || v_world.y > u_playRect.w) fog = 0.0;
+  gl_FragColor = vec4(color.rgb * fog, mix(1.0, color.a, fog));
+}`;
+const SHADOW_UNIT = 16, FOG_UNIT = 17, FOG_N = 256, FOG_DIM = 0.45, FOG_MIN = 0.25; // FOG_MIN: brightness of never-seen ground (0 = pitch black)
+let fogOn = true, fogTex = null, fogKey = "";
+const fogData = new Uint8Array(FOG_N * FOG_N).fill(64), fogExplored = new Uint8Array(FOG_N * FOG_N);
+const fogTarget = new Uint8Array(FOG_N * FOG_N), fogLevel = new Float32Array(FOG_N * FOG_N);
+let fogSettled = false, fogTime = 0;
+let shadowTex = null, mapRect = [0, 0, 1, 1], playRect = [-1e9, -1e9, 1e9, 1e9];
+viewer.groundShader = viewer.webgl.createShader(GROUND_VERT, GROUND_FRAG);
+viewer.cliffShader = viewer.webgl.createShader(CLIFF_VERT, CLIFF_FRAG);
+viewer.waterShader = viewer.webgl.createShader(WATER_VERT, WATER_FRAG);
+function setupTerrainExtras() {
+  const m = viewer.map, gl = viewer.gl, cols = m.mapSize[0] - 1, rows = m.mapSize[1] - 1;
+  mapRect = [m.centerOffset[0], m.centerOffset[1], cols * 128, rows * 128];
+  try { // playable area = full map minus the camera-bound margins
+    const info = new ModelViewer.parsers.w3x.w3i.File();
+    info.load(m.map.get("war3map.w3i").bytes());
+    const [l, r, b, t] = info.cameraBoundsComplements;
+    playRect = [mapRect[0] + l * 128, mapRect[1] + b * 128, mapRect[0] + (cols - r) * 128, mapRect[1] + (rows - t) * 128];
+  } catch (e) { console.warn("no playable bounds:", e); }
+  const shd = m.map.get("war3map.shd"), data = new Uint8Array(cols * 4 * rows * 4);
+  if (shd && shd.bytes().length === data.length) data.set(shd.bytes());
+  if (WORLD.sites.length) for (let y = 0; y < rows * 4; y++) for (let x = 0; x < cols * 4; x++) // nothing is left outside the glacier to cast the map's baked shadows
+    { const wx = x * 32 + mapRect[0], wy = y * 32 + mapRect[1]; if (WORLD.sites.some(q => wx > q.x0 - 96 && wx < q.x1 + 96 && wy > q.y0 - 96 && wy < q.y1 + 96)) data[y * cols * 4 + x] = 0; } // what stood on a platform's ground no longer casts its baked shadow
+  shadowTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + SHADOW_UNIT);
+  gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, cols * 4, rows * 4, 0, gl.ALPHA, gl.UNSIGNED_BYTE, data);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  fogTex = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE0 + FOG_UNIT);
+  gl.bindTexture(gl.TEXTURE_2D, fogTex);
+  gl.texImage2D(gl.TEXTURE_2D, 0, gl.ALPHA, FOG_N, FOG_N, 0, gl.ALPHA, gl.UNSIGNED_BYTE, fogData);
+  for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+  gl.activeTexture(gl.TEXTURE0);
+}
+/* ---- fog of war: the area around the camera target is in view, places seen before stay dimmed, the rest is black ---- */
+function fogAt(x, y) {
+  const i = Math.floor((x - mapRect[0]) / mapRect[2] * FOG_N), j = Math.floor((y - mapRect[1]) / mapRect[3] * FOG_N);
+  return i < 0 || j < 0 || i >= FOG_N || j >= FOG_N ? 0 : fogData[j * FOG_N + i] / 255;
+}
+// Areas that are always lit, whatever the camera is looking at (x0, y0, x1, y1 in world units, fading out over `soft`).
+const fogAlways = new Uint8Array(FOG_N * FOG_N);
+function revealRect(x0, y0, x1, y1, soft = 220) {
+  const cellX = mapRect[2] / FOG_N, cellY = mapRect[3] / FOG_N;
+  for (let j = 0; j < FOG_N; j++) for (let i = 0; i < FOG_N; i++) {
+    const x = mapRect[0] + (i + .5) * cellX, y = mapRect[1] + (j + .5) * cellY;
+    const d = Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(y0 - y, 0, y - y1)); if (d >= soft) continue;
+    let a = 1 - d / soft; a = a * a * (3 - 2 * a);
+    const v = Math.round(255 * a), k = j * FOG_N + i; if (v > fogAlways[k]) fogAlways[k] = v;
+  }
+  fogKey = "";
+}
+function updateFog() {
+  if (!fogTex) return;
+  // Soft, game-like fog: a wide feathered edge on the lit area, an even wider one where explored ground
+  // fades to black, and brightness that eases in and out over time instead of snapping.
+  const R = Math.max(1500, Math.min(4500, cam.dist * 0.8)), softLit = 1100, softSeen = 1500, cellX = mapRect[2] / FOG_N, cellY = mapRect[3] / FOG_N;
+  const key = fogOn ? `${Math.round(cam.target[0] / 16)},${Math.round(cam.target[1] / 16)},${Math.round(R / 16)}` : "off";
+  if (key !== fogKey) {
+    fogKey = key; fogSettled = false;
+    if (!fogOn) fogTarget.fill(255);
+    else {
+      fogTarget.set(fogExplored);
+      const cx = (cam.target[0] - mapRect[0]) / cellX, cy = (cam.target[1] - mapRect[1]) / cellY, reach = R + softSeen * 0.45, rx = reach / cellX, ry = reach / cellY, dim = FOG_DIM * 255;
+      for (let j = Math.max(0, Math.floor(cy - ry)); j <= Math.min(FOG_N - 1, Math.ceil(cy + ry)); j++) {
+        for (let i = Math.max(0, Math.floor(cx - rx)); i <= Math.min(FOG_N - 1, Math.ceil(cx + rx)); i++) {
+          const d = Math.hypot((i + .5 - cx) * cellX, (j + .5 - cy) * cellY); if (d >= reach) continue;
+          let a = Math.min(1, (reach - d) / softSeen); a = a * a * (3 - 2 * a);          // explored (dim) level
+          let t = Math.max(0, Math.min(1, (R - d) / softLit)); t = t * t * (3 - 2 * t);  // lit level
+          const e = Math.round(a * dim), v = Math.round(e + (255 - dim) * t * a), k = j * FOG_N + i;
+          if (v > fogTarget[k]) fogTarget[k] = v;
+          if (e > fogExplored[k]) fogExplored[k] = e;
+        }
+      }
+      for (let k = 0; k < fogTarget.length; k++) if (fogAlways[k] > fogTarget[k]) fogTarget[k] = fogAlways[k];
+    }
+  }
+  if (fogSettled) return;
+  const now = performance.now(), dt = Math.min(0.1, (now - (fogTime || now)) / 1000); fogTime = now;
+  const up = 1 - Math.exp(-dt * 7), down = 1 - Math.exp(-dt * 3.5); // reveal quickly, fade back slowly
+  let moving = false;
+  for (let k = 0; k < fogLevel.length; k++) {
+    const diff = fogTarget[k] - fogLevel[k]; if (diff === 0) continue;
+    if (Math.abs(diff) < 0.6) fogLevel[k] = fogTarget[k]; else { fogLevel[k] += diff * (diff > 0 ? up : down); moving = true; }
+    fogData[k] = 255 * FOG_MIN + (1 - FOG_MIN) * fogLevel[k] + 0.5;
+  }
+  if (!moving) { fogSettled = true; fogTime = 0; }
+  const gl = viewer.gl;
+  gl.activeTexture(gl.TEXTURE0 + FOG_UNIT); gl.bindTexture(gl.TEXTURE_2D, fogTex);
+  gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+  gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, FOG_N, FOG_N, gl.ALPHA, gl.UNSIGNED_BYTE, fogData);
+  gl.activeTexture(gl.TEXTURE0);
+  // models: scenery stays (dimmed) once seen; creeps and items only show while in view
+  const m = viewer.map, inPlay = l => l[0] >= playRect[0] && l[1] >= playRect[1] && l[0] <= playRect[2] && l[1] <= playRect[3];
+  const apply = (w, mobile) => {
+    const inst = w.instance; if (!inst || w.gone) return;
+    const l = inst.localLocation; let v = fogOn ? fogAt(l[0], l[1]) : 1;
+    if (fogOn && mobile) { const raw = (v - FOG_MIN) / (1 - FOG_MIN); v = raw < FOG_DIM + 0.06 ? 0 : Math.min(1, v + (raw - FOG_DIM) / (1 - FOG_DIM)); }
+    const q = Math.round(v * 20); if (w._fog === q) return; w._fog = q;
+    const c = w.tint || [1, 1, 1];
+    if (q === 0) inst.hide(); else { inst.show(); inst.setVertexColor([c[0] * q / 20, c[1] * q / 20, c[2] * q / 20, 1]); }
+  };
+  for (const d of m.doodads) apply(d, false);
+  for (const d of m.terrainDoodads) apply(d, false);
+  for (const d of extras) apply(d, !!d.mobile);
+  for (const u of m.units) apply(u, !/\/buildings\/|startlocation/i.test((u.instance && u.instance.model && u.instance.model.fetchUrl) || ""));
+}
+function bindTerrainExtras() {
+  if (!shadowTex) return;
+  const gl = viewer.gl;
+  updateFog();
+  gl.activeTexture(gl.TEXTURE0 + SHADOW_UNIT); gl.bindTexture(gl.TEXTURE_2D, shadowTex);
+  gl.activeTexture(gl.TEXTURE0 + FOG_UNIT); gl.bindTexture(gl.TEXTURE_2D, fogTex); gl.activeTexture(gl.TEXTURE0);
+  for (const sh of [viewer.groundShader, viewer.cliffShader, viewer.waterShader]) {
+    viewer.webgl.useShader(sh);
+    gl.uniform1i(sh.uniforms["u_fog"], FOG_UNIT);
+    gl.uniform1i(sh.uniforms["u_shadow"], SHADOW_UNIT);
+    gl.uniform4fv(sh.uniforms["u_mapRect"], mapRect);
+    gl.uniform4fv(sh.uniforms["u_playRect"], playRect);
+  }
+}
+/* ---- per-map additions: things placed by this viewer that are not in the map file ---- */
+const extras = [];
+async function addModel(path, location, scale, facing) {
+  const model = await viewer.load(path, p => solver(p)); if (!model) return null;
+  const inst = model.addInstance();
+  inst.setLocation(location); inst.uniformScale(scale); inst.setRotation([0, 0, Math.sin(facing / 2), Math.cos(facing / 2)]);
+  inst.setSequence(0); inst.setSequenceLoopMode(2); inst.setScene(viewer.map.worldScene);
+  extras.push({ instance: inst });
+  return inst;
+}
+/* ---- ground height, building placement and walking workers ---- */
+function groundZ(x, y) {
+  const m = viewer.map, fx = (x - m.centerOffset[0]) / 128, fy = (y - m.centerOffset[1]) / 128;
+  const ix = Math.max(0, Math.min(m.mapSize[0] - 2, Math.floor(fx))), iy = Math.max(0, Math.min(m.mapSize[1] - 2, Math.floor(fy))), tx = fx - ix, ty = fy - iy;
+  const h = (cx, cy) => { const c = m.corners[cy][cx]; return (c.groundHeight + c.layerHeight - 2) * 128; };
+  return (h(ix, iy) * (1 - tx) + h(ix + 1, iy) * tx) * (1 - ty) + (h(ix, iy + 1) * (1 - tx) + h(ix + 1, iy + 1) * tx) * ty;
+}
+const modelName = w => ((w.instance && w.instance.model && w.instance.model.fetchUrl) || "").toLowerCase();
+function sequenceIndex(model, ...names) {
+  const all = model.sequences.map(q => q.name.trim().toLowerCase());
+  for (const n of names) { const i = all.indexOf(n); if (i >= 0) return i; }
+  const i = all.findIndex(n => n.startsWith("stand") && !/alternate|work|ready/.test(n));
+  return Math.max(0, i);
+}
+function removeFromMap(list, test) { // hide matching map objects and take them out of the map's own lists
+  let n = 0;
+  for (let i = list.length - 1; i >= 0; i--) if (list[i].instance && test(list[i])) { list[i].instance.hide(); list.splice(i, 1); n++; }
+  return n;
+}
+/* ---- a generated world: the glacier is kept, and everything around it is rebuilt as open ground carrying one raised
+   platform per base, each sized for the number of buildings that base has ---- */
+// Which clients are shown: all of them, or only mine. The choice is kept, and changing it rebuilds the world.
+const DEMO = new URLSearchParams(location.search).has("demo"), ASK = DEMO ? "?demo=1" : ""; // demo: made-up clients and numbers from the server
+const VIEW = new URLSearchParams(location.search).get("view") || localStorage.getItem("view") || "all";
+{ const pick = document.getElementById("view"); pick.value = VIEW === "mine" ? "mine" : "all"; pick.onchange = () => { localStorage.setItem("view", pick.value); location.href = location.pathname + "?view=" + pick.value + (DEMO ? "&demo=1" : ""); }; }
+setInterval(async () => { // the world follows Smartlead: when a campaign starts or stops, it is rebuilt
+  try { const list = await (await fetch("clients" + ASK)).json(); if (!Array.isArray(list) || !WORLD.signature) return;
+    const mine = c => c.mine;
+    if (JSON.stringify(list.filter(c => VIEW !== "mine" || mine(c)).map(c => [c.name, c.active])) !== WORLD.signature) location.reload(); } catch (e) {}
+}, 5 * 60 * 1000);
+const HOMES = [{ at: [-448, -3456], out: [0, -1] }, { at: [-3072, -1088], out: [-1, 0] }, { at: [2112, -1024], out: [1, 0] }, { at: [-448, 1472], out: [0, 1] }]; // the map's four platforms by the glacier: south, west, east, north
+const FULL = false; // true brings back the woods on snowy rises, scattered rocks, patrolling guards, roaming animals and snowfall
+const WORLD = { bases: 30, big: 6, keep: 2300, pitch: 384, sites: [], seed: 20261222, clients: null }; // clients: [{ name, active }] from Smartlead; without them, a random test world
+function planWorld(offset, size) {
+  let a = WORLD.seed; const rnd = () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; };
+  const shuffle = list => { for (let i = list.length - 1; i > 0; i--) { const j = Math.floor(rnd() * (i + 1)); [list[i], list[j]] = [list[j], list[i]]; } return list; };
+  if (WORLD.clients) WORLD.bases = WORLD.clients.length;
+  const races = shuffle(Array.from({ length: WORLD.bases }, (_, i) => i % 4)); // the four races in equal numbers, in random order
+  // Most bases are small: 80% have up to 6 buildings, the next few up to 10, and only one in twenty has more.
+  const over = Math.max(1, Math.round(WORLD.bases * 0.05)), small = Math.round(WORLD.bases * 0.8);
+  const counts = WORLD.clients ? WORLD.clients.map(c => c.active) : Array.from({ length: WORLD.bases }, (_, i) => i < over ? 12 + Math.floor(rnd() * 19) : i < WORLD.bases - small ? 7 + Math.floor(rnd() * 4) : 2 + Math.floor(rnd() * 5));
+  // No two platforms are alike: each has its own proportions, height, cut corners, floor, edging and paths; the floor follows the race.
+  const FLOORS = [[0, 1], [5, 4], [8, 6], [7, 3]], EDGES = [[3, 7], [7, 3], [5, 3], [4, 5]]; // orc: dirt; blood elf: tiled and rune bricks; night elf: snow and ice; undead: black stone
+  const looks = races.map(r => ({ floor: FLOORS[r][Math.floor(rnd() * 2)], edge: EDGES[r][Math.floor(rnd() * 2)], level: rnd() < 0.4 ? 4 : 3, cut: Math.floor(rnd() * 4), paths: Math.floor(rnd() * 3), stretch: 1 + rnd() * 1.2 }));
+  const lo = [offset[0] + 1152, offset[1] + 1152], hi = [offset[0] + (size[0] - 1) * 128 - 1152, offset[1] + (size[1] - 1) * 128 - 1152], spots = [];
+  for (let y = lo[1]; y <= hi[1]; y += 256) for (let x = lo[0]; x <= hi[0]; x += 256) spots.push([x, y, Math.hypot(x - GLACIER[0], y - GLACIER[1])]);
+  spots.sort((p, q) => p[2] - q[2]);
+  for (let pitch = WORLD.pitch; pitch >= 256; pitch -= 64) { // if they do not all fit, everything is built a size smaller
+    const sites = [], order = counts.map((n, i) => i).sort((i, j) => counts[j] - counts[i]), few = order.length <= 6, turn = order.length === 2 ? 0 : -Math.PI / 2; let ok = true;
+    for (const i of order) {
+      const n = counts[i], cols = Math.max(4, Math.ceil(Math.sqrt(n * looks[i].stretch))), rows = 1 + Math.ceil(n / cols), wide = 256 + cols * pitch, deep = 256 + rows * pitch; let site = null;
+      let tries = spots;
+      if (few) { // a handful of bases are set evenly round the glacier, each with room to itself, instead of packed on one side
+        const k = order.indexOf(i), a = turn + k * 2 * Math.PI / order.length, d = WORLD.keep + 1500 + Math.max(wide, deep) / 2, tx = GLACIER[0] + Math.cos(a) * d, ty = GLACIER[1] + Math.sin(a) * d;
+        tries = spots.slice().sort((p, q) => Math.hypot(p[0] - tx, p[1] - ty) - Math.hypot(q[0] - tx, q[1] - ty));
+      }
+      const made = (x0, y0, x1, y1, front) => ({ x0, y0, x1, y1, front, n, cols, rows, wide, deep, race: races[i], pitch, ...looks[i], client: WORLD.clients ? WORLD.clients[i].name : null, company: WORLD.clients ? WORLD.clients[i].company : null, campaigns: WORLD.clients ? WORLD.clients[i].campaigns || [] : [] });
+      const home = WORLD.clients && HOMES[order.indexOf(i)]; // the four largest take the map's own platforms by the glacier, growing outward from where each stood
+      if (home) for (let k = 0; k <= 40 && !site; k++) {
+        const slide = (k % 2 ? 1 : -1) * Math.ceil(k / 2) * 128, [ax, ay] = home.at, [ox, oy] = home.out, w = oy ? wide : deep, h = oy ? deep : wide;
+        const x0 = ox ? (ox > 0 ? ax - 128 : ax + 128 - w) : Math.round((ax - w / 2) / 128) * 128 + slide, y0 = oy ? (oy > 0 ? ay - 128 : ay + 128 - h) : Math.round((ay - h / 2) / 128) * 128 + slide, x1 = x0 + w, y1 = y0 + h;
+        if (x0 < lo[0] || y0 < lo[1] || x1 > hi[0] || y1 > hi[1] || sites.some(q => x0 < q.x1 + 384 && x1 > q.x0 - 384 && y0 < q.y1 + 384 && y1 > q.y0 - 384)) continue;
+        site = made(x0, y0, x1, y1, [-ox, -oy]);
+      }
+      if (!site) for (const [cx, cy] of tries) {
+        const dx = GLACIER[0] - cx, dy = GLACIER[1] - cy, alongY = Math.abs(dy) > Math.abs(dx), front = alongY ? [0, Math.sign(dy) || 1] : [Math.sign(dx) || 1, 0]; // the side that faces the glacier
+        const w = alongY ? wide : deep, h = alongY ? deep : wide, x0 = Math.round((cx - w / 2) / 128) * 128, y0 = Math.round((cy - h / 2) / 128) * 128, x1 = x0 + w, y1 = y0 + h;
+        if (x0 < lo[0] || y0 < lo[1] || x1 > hi[0] || y1 > hi[1]) continue;
+        const nx = Math.max(x0, Math.min(GLACIER[0], x1)), ny = Math.max(y0, Math.min(GLACIER[1], y1)); if (Math.hypot(nx - GLACIER[0], ny - GLACIER[1]) < WORLD.keep + 640) continue;
+        if (sites.some(q => x0 < q.x1 + 512 && x1 > q.x0 - 512 && y0 < q.y1 + 512 && y1 > q.y0 - 512)) continue;
+        site = made(x0, y0, x1, y1, front); break;
+      }
+      if (!site) { ok = false; break; }
+      sites.push(site);
+    }
+    if (ok) {
+      WORLD.sites = sites; WORLD.pitch = pitch; WORLD.groves = [];
+      const open = (x, y, gap) => x > lo[0] - 700 && y > lo[1] - 700 && x < hi[0] + 700 && y < hi[1] + 700 && Math.hypot(x - GLACIER[0], y - GLACIER[1]) > WORLD.keep + gap && !sites.some(q => x > q.x0 - gap && x < q.x1 + gap && y > q.y0 - gap && y < q.y1 + gap);
+      WORLD.open = open;
+      for (let k = 0; FULL && k < 4000 && WORLD.groves.length < 70; k++) { // woods fill the open ground between and around the platforms
+        const x = lo[0] - 700 + rnd() * (hi[0] - lo[0] + 1400), y = lo[1] - 700 + rnd() * (hi[1] - lo[1] + 1400);
+        if (open(x, y, 330) && !WORLD.groves.some(g => Math.hypot(g[0] - x, g[1] - y) < 700)) WORLD.groves.push([x, y, 380 + rnd() * 520]);
+      }
+      return;
+    }
+  }
+  console.warn("the bases do not fit on this map");
+}
+{ // the terrain is rewritten as it is read, so the game's own ground, cliffs and tiles are built from it
+  const File = ModelViewer.parsers.w3x.w3e.File, load = File.prototype.load;
+  File.prototype.load = function (buffer) {
+    load.call(this, buffer);
+    if (this.mapSize[0] !== 161 || this.mapSize[1] !== 161) return; // only the map this was made for
+    planWorld(this.centerOffset, this.mapSize);
+    const C = this.corners, W = this.mapSize[0], H = this.mapSize[1], out = (x, y) => Math.hypot(x * 128 + this.centerOffset[0] - GLACIER[0], y * 128 + this.centerOffset[1] - GLACIER[1]) > WORLD.keep;
+    // The map stays as it was made. Only the platforms are cut into it: each is levelled one step above the ground it stands on,
+    // and the ground next to it is eased just enough for the game's cliffs to join the two.
+    const cell = (q, x, y) => { const wx = x * 128 + this.centerOffset[0], wy = y * 128 + this.centerOffset[1]; if (wx < q.x0 || wx > q.x1 || wy < q.y0 || wy > q.y1) return null;
+      const dx = Math.min(wx - q.x0, q.x1 - wx), dy = Math.min(wy - q.y0, q.y1 - wy); return dx + dy < q.cut * 128 ? null : [wx, wy, dx, dy]; };
+    for (const q of WORLD.sites) {
+      const seen = {}, heights = []; for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (cell(q, x, y)) { seen[C[y][x].layerHeight] = (seen[C[y][x].layerHeight] || 0) + 1; heights.push(C[y][x].groundHeight); }
+      q.level = Math.min(14, +Object.keys(seen).sort((i, j) => seen[j] - seen[i])[0] + 1); heights.sort((i, j) => i - j); q.ground = heights[heights.length >> 1];
+      q.cx0 = Math.ceil((q.x0 - this.centerOffset[0]) / 128); q.cx1 = Math.floor((q.x1 - this.centerOffset[0]) / 128); q.cy0 = Math.ceil((q.y0 - this.centerOffset[1]) / 128); q.cy1 = Math.floor((q.y1 - this.centerOffset[1]) / 128);
+    }
+    for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+      const c = C[y][x]; let lo = -99, hi = 99, near = 99, on = null;
+      for (const q of WORLD.sites) {
+        const at = cell(q, x, y); if (at) { on = [q, at]; break; }
+        const d = Math.max(1, q.cx0 - x, x - q.cx1, q.cy0 - y, y - q.cy1); lo = Math.max(lo, q.level - 2 * d); hi = Math.min(hi, q.level + 2 * d); near = Math.min(near, d);
+      }
+      if (on) { const [q, [wx, wy, dx, dy]] = on, rim = dx < 128 || dy < 128 || dx + dy < (q.cut + 1) * 128, onX = (wx - q.x0 - 128) % q.pitch === 0, onY = (wy - q.y0 - 128) % q.pitch === 0;
+        c.layerHeight = q.level; c.groundHeight = q.ground; c.water = 0; c.ramp = 0; c.blight = 0; c.cliffTexture = 1; c.cliffVariation = 0;
+        c.groundTexture = rim || (q.paths === 1 && (onX || onY)) || (q.paths === 2 && (q.front[0] ? onX : onY)) ? q.edge : q.floor; // edging, and paths between the rows
+      } else if (near <= 2 || c.layerHeight < lo || c.layerHeight > hi) { c.layerHeight = Math.max(lo, Math.min(hi, c.layerHeight)); c.ramp = 0; if (near <= 1) c.water = 0; }
+    }
+  };
+}
+// Things that wander: guards walking the edge of their platform, and animals roaming the open ground.
+const roamers = [];
+function updateRoamers(dt) {
+  for (const r of roamers) {
+    if (r.wait > 0) { r.wait -= dt; if (r.wait > 0) continue;
+      r.to = r.next(r); const a = Math.atan2(r.to[1] - r.at[1], r.to[0] - r.at[0]); r.instance.setRotation([0, 0, Math.sin(a / 2), Math.cos(a / 2)]); r.instance.setSequence(r.seq.walk); }
+    const dx = r.to[0] - r.at[0], dy = r.to[1] - r.at[1], d = Math.hypot(dx, dy), step = r.speed * dt;
+    if (d <= step) { r.at = r.to; r.wait = r.rest(); if (r.wait > 0.6) r.instance.setSequence(r.seq.stand); }
+    else r.at = [r.at[0] + dx / d * step, r.at[1] + dy / d * step];
+    r.instance.setLocation([r.at[0], r.at[1], groundZ(r.at[0], r.at[1]) + (r.lift || 0)]);
+  }
+}
+async function addRoamer(path, at, opts) {
+  const model = await viewer.load(path, p => solver(p)); if (!model) return;
+  const inst = model.addInstance(); inst.uniformScale(opts.scale || 1); if (opts.team != null) inst.setTeamColor(opts.team); inst.setSequenceLoopMode(2); inst.setScene(viewer.map.worldScene);
+  const r = { instance: inst, mobile: true, at, to: at, wait: 0.01 + Math.random() * 3, seq: { walk: sequenceIndex(model, "walk", "stand"), stand: sequenceIndex(model, "stand") }, ...opts };
+  inst.setLocation([at[0], at[1], groundZ(at[0], at[1]) + (r.lift || 0)]); inst.setSequence(r.seq.stand); roamers.push(r); extras.push(r);
+}
+const walkers = [];
+const GLACIER = [-448, -1088]; // centre of the glacier on UndeadX08
+const WORKER_SPEED = 210; // game units per second
+function updateWalkers(dt) {
+  for (const w of walkers) {
+    w.wait -= dt;
+    if (w.state === "atMine" || w.state === "atHall") {
+      if (w.wait > 0) continue;
+      w.state = w.state === "atMine" ? "toHall" : "toMine"; w.t = 0;
+      w.instance.setSequence(w.state === "toHall" ? w.seq.carry : w.seq.walk);
+      const [a, b] = w.state === "toHall" ? [w.mine, w.hall] : [w.hall, w.mine], ang = Math.atan2(b[1] - a[1], b[0] - a[0]);
+      w.instance.setRotation([0, 0, Math.sin(ang / 2), Math.cos(ang / 2)]);
+    }
+    const [a, b] = w.state === "toHall" ? [w.mine, w.hall] : [w.hall, w.mine];
+    w.t = Math.min(1, w.t + dt * WORKER_SPEED / w.length);
+    const x = a[0] + (b[0] - a[0]) * w.t, y = a[1] + (b[1] - a[1]) * w.t;
+    w.instance.setLocation([x, y, groundZ(x, y) + w.lift]);
+    if (w.t >= 1) {
+      w.state = w.state === "toMine" ? "atMine" : "atHall"; w.wait = w.state === "atMine" ? 2.2 : 0.7;
+      w.instance.setSequence(w.state === "atMine" ? w.seq.work : w.seq.stand);
+    }
+  }
+}
+/* ---- selecting things: click a building, worker, mine or hero and read about it, as in the game ---- */
+const selectables = [];
+const OWNERS = { 0: ["Orc Horde", "#ff0303"], 1: ["Blood Elves", "#2b6bff"], 2: ["Night Elf Sentinels", "#1ce6b9"], 3: ["Undead Scourge", "#a23ce0"], 9: ["The Scourge", "#7ebff1"], none: ["Neutral", "#d8d8d8"] };
+const B = "Building", INFO = {
+  clientflag: ["Client", "Banner", 0, 0, null, null, ""],
+  greathall: ["Great Hall", B, 1500, 0, null, 5, "The heart of an orc settlement. Peons are trained here and bring their gold and lumber back to it."],
+  orcbarracks: ["Barracks", B, 1200, 0, null, 5, "Where the Horde's warriors are made: grunts, headhunters and the crews of its war machines."],
+  altarofstorms: ["Altar of Storms", B, 900, 0, null, 5, "A shrine to the elements. Orc heroes are called to battle here, and fallen ones are brought back."],
+  warmill: ["War Mill", B, 1000, 0, null, 5, "Part sawmill, part forge. Lumber is dropped off here and the Horde's weapons and armour are improved."],
+  peon: ["Peon", "Worker", 250, 0, "7 - 8", 0, "The Horde's labourer. Mines gold, cuts lumber and raises buildings."],
+  herofarseer: ["Gorr Grimwolf", "Level 10 Far Seer", 1150, 795, "43 - 53", 5, "A wolf-riding shaman who sees far across the land, hurls chain lightning and summons spirit wolves."],
+  necropolis: ["Necropolis", B, 1500, 0, null, 5, "The seat of an undead encampment. Acolytes are raised here and gold from haunted mines flows back to it."],
+  crypt: ["Crypt", B, 1300, 0, null, 5, "A burial hall where the Scourge raises ghouls, crypt fiends and gargoyles."],
+  graveyard: ["Graveyard", B, 900, 0, null, 5, "Corpses gather here over time, and the Scourge's weapons and carapaces are strengthened."],
+  ziggurat: ["Ziggurat", B, 550, 0, null, 5, "A dark spire that feeds the undead army. It can be turned into a spirit tower or a tower of frost."],
+  hauntedmine: ["Haunted Gold Mine", B, 800, 0, null, 5, "A gold mine claimed by the Scourge. Acolytes stand around it and draw the gold out by ritual."],
+  acolyte: ["Acolyte", "Worker", 220, 0, "9 - 10", 0, "A living cultist of the Scourge. Summons buildings, mines haunted gold and can give himself up to become a shade."],
+  herodeathknight: ["Lord Nightsorrow", "Level 10 Death Knight", 1375, 510, "50 - 60", 6, "A fallen paladin on a skeletal steed. Heals the dead with death coils and raises the slain to fight again."],
+  treeoflife: ["Tree of Life", B, 1300, 0, null, 2, "An ancient that roots itself over a gold mine. Wisps are born here and it can pull up its roots and walk."],
+  ancientofwar: ["Ancient of War", B, 1000, 0, null, 2, "A living tree that trains archers, huntresses and glaive throwers, and fights for itself when uprooted."],
+  altarofelders: ["Altar of Elders", B, 900, 0, null, 5, "A moonlit shrine where night elf heroes are summoned and revived."],
+  moonwell: ["Moon Well", B, 600, 300, null, 5, "Holds water blessed by the moon. Restores the health and mana of night elves and refills itself at night."],
+  entangledgoldmine: ["Entangled Gold Mine", B, 800, 0, null, 5, "A gold mine wrapped in the roots of a Tree of Life. Wisps slip inside and gather its gold."],
+  wisp: ["Wisp", "Worker", 120, 0, null, 0, "A spirit of the forest. Gathers gold and lumber without harming the trees, and can grow into an ancient."],
+  herodemonhunter: ["Terrorblade", "Level 10 Demon Hunter", 1325, 465, "56 - 78", 7, "A blind warrior with twin warglaives who burns away his enemies' mana and can take the shape of a demon."],
+  townhall: ["Town Hall", B, 1500, 0, null, 5, "The centre of a blood elf outpost. Workers are trained here and return their gold and lumber to it."],
+  arcanesanctum: ["Arcane Sanctum", B, 1050, 0, null, 5, "A school of magic that trains priests, sorceresses and spell breakers."],
+  elvenguardtower: ["Guard Tower", B, 500, 0, "23 - 27", 5, "A watchtower manned by elven archers. Defends the outpost against land and air."],
+  elvenfarm: ["Farm", B, 500, 0, null, 5, "Feeds the outpost. Each farm lets more troops be supported."],
+  bloodelfpeasant: ["Worker", "Blood Elf", 220, 0, "5 - 6", 0, "A blood elf labourer. Mines gold, cuts lumber and builds."],
+  herobloodelf: ["Eldin Sunstrider", "Level 10 Blood Mage", 1050, 870, "41 - 47", 4, "A blood elf sorcerer who calls down pillars of flame, banishes his foes and summons a phoenix."],
+  goldmine: ["Gold Mine", "Gold: 12500", 0, 0, null, null, "A rich vein of gold. Workers carry it back to the nearest hall."],
+  lichkingfrozen: ["The Lich King", "Frozen Throne", 0, 0, null, null, "Ner'zhul's spirit, bound in armour and sealed in a block of ice on the Frozen Throne."],
+  lichkingawake: ["The Lich King", "Level 20 Death Knight", 2500, 1200, "140 - 170", 12, "Free of the ice, with Frostmourne raised. The four heroes pour their power into him."],
+};
+const WORKER_STATE = { toMine: "Moving to the gold mine", atMine: "Gathering gold", toHall: "Returning with gold", atHall: "Delivering gold" };
+function selectable(instance, path, team, radius, extra) {
+  const key = String(path).replace(/\\/g, "/").split("/").pop().replace(/\.mdx$/i, "").toLowerCase();
+  const o = Object.assign({ instance, key, team, radius, height: /hero|peon|acolyte|wisp|peasant/.test(key) ? 55 : radius * 0.5 }, extra); selectables.push(o); return o;
+}
+let selected = null;
+// Where a point in the world lands on screen, and how many pixels a world unit covers there.
+function toScreen(p) {
+  const b = canvas.getBoundingClientRect(), cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const from = [cam.target[0] + cam.dist * cp * cy, cam.target[1] + cam.dist * cp * sy, cam.target[2] + cam.dist * sp];
+  const f = [-cp * cy, -cp * sy, -sp], r = [-sy, cy, 0], u = [r[1] * f[2], -r[0] * f[2], r[0] * f[1] - r[1] * f[0]], d = [p[0] - from[0], p[1] - from[1], p[2] - from[2]];
+  const depth = d[0] * f[0] + d[1] * f[1] + d[2] * f[2]; if (depth < 32) return null;
+  const th = Math.tan(Math.PI / 8), tw = th * b.width / b.height;
+  return { x: b.left + ((d[0] * r[0] + d[1] * r[1]) / (depth * tw) + 1) / 2 * b.width, y: b.top + (1 - (d[0] * u[0] + d[1] * u[1] + d[2] * u[2]) / (depth * th)) / 2 * b.height, scale: b.height / 2 / (th * depth), depth };
+}
+const liveInstance = o => o.live ? o.live() : o.instance;
+// Every building carries its name in the air above it, lit in its owner's colour, on a thread of light rising from its roof.
+function showNames() {
+  const host = document.getElementById("names");
+  for (const o of selectables) {
+    if (!o.label && (!o.model || !/^Buildings/i.test(o.model))) continue;
+    if (!o.plate) {
+      const colour = (OWNERS[o.team] || OWNERS.none)[1];
+      o.plate = document.createElement("div"); o.plate.className = "nameplate"; o.plate.textContent = o.label || (INFO[o.key] || [o.key])[0]; if (o.banner) o.plate.classList.add("banner"); o.plate.style.setProperty("--c", colour);
+      o.beam = document.createElement("div"); o.beam.className = "namebeam"; o.beam.style.setProperty("--c", colour); host.appendChild(o.beam); host.appendChild(o.plate);
+    }
+    const at = o.instance.localLocation, top = toScreen([at[0], at[1], at[2] + o.radius * 0.9 + 190]), roof = toScreen([at[0], at[1], at[2] + o.radius * 0.6 + 40]);
+    const seen = top && roof && top.scale > (o.banner ? 0.03 : 0.16) && top.x > -100 && top.x < innerWidth + 100 && top.y > -40 && top.y < innerHeight;
+    if (o.mail && !o.post) { // over a client's mine, mail going out: an envelope that bobs, with small ones flying off it
+      const env = `<svg viewBox="0 0 24 18"><rect x="1" y="1" width="22" height="16" rx="2" fill="#fff8e1" stroke="#7a5a12" stroke-width="1.4"/><path d="M2 2.5 12 10.5 22 2.5" fill="none" stroke="#7a5a12" stroke-width="1.4"/></svg>`;
+      o.post = document.createElement("div"); o.post.className = "post"; o.post.innerHTML = `<div class="main">${env}</div><div class="fly f1">${env}</div><div class="fly f2">${env}</div><div class="fly f3">${env}</div>`; host.appendChild(o.post);
+    }
+    if (o.post) { o.post.style.display = seen ? "block" : "none"; if (seen) { const w = Math.max(16, Math.min(46, 80 * top.scale)); o.post.style.width = w + "px"; o.post.style.transform = `translate(${top.x - w / 2}px, ${top.y - w * 1.75}px)`; } }
+    o.plate.style.display = seen ? "block" : "none"; o.beam.style.display = seen && o === selected ? "block" : "none"; if (!seen) continue; // the line shows only for the selected building
+    const size = o.banner ? Math.max(13, Math.min(30, 64 * top.scale)) : o.title ? Math.max(10, Math.min(17, 28 * top.scale)) : Math.max(11, Math.min(22, 36 * top.scale));
+    o.plate.style.fontSize = size + "px"; o.plate.classList.toggle("on", o === selected);
+    o.plate.style.transform = `translate(${top.x}px, ${top.y - (o.stagger ? size * 1.25 : 0)}px) translate(-50%, -100%)`; // neighbours in a row sit on two levels so long names do not run together
+    const dx = roof.x - top.x, dy = roof.y - top.y;
+    o.beam.style.height = Math.hypot(dx, dy) + "px"; o.beam.style.transform = `translate(${top.x - 1.5}px, ${top.y + 2}px) rotate(${Math.atan2(-dx, dy)}rad)`;
+  }
+}
+function pickAt(x, y) {
+  let best = null;
+  for (const o of selectables) {
+    const at = liveInstance(o).localLocation, c = toScreen([at[0], at[1], at[2] + o.height]); if (!c) continue;
+    const reach = Math.max(14, o.radius * c.scale * 0.9);
+    if (Math.hypot(x - c.x, (y - c.y) * 1.2) <= reach && (!best || c.depth < best.depth)) best = { o, depth: c.depth };
+  }
+  return best && best.o;
+}
+/* The panel: on the left the selected thing itself, alive (its animated model, seen through the camera the game's own
+   portrait uses), and across the rest, on black, its name, what it is, and its damage and armor. */
+let portraitScene = null, portrait = null;
+async function showPortrait(o, key) {
+  const token = showPortrait.token = {}; if (!portraitScene) { portraitScene = viewer.addScene(); portraitScene.color[0] = portraitScene.color[1] = portraitScene.color[2] = 0; }
+  if (portrait) { portrait.detach(); portrait = null; }
+  const own = o.model || (key === "lichkingawake" ? LICH_FX.figure : key === "lichkingfrozen" ? "Doodads\\Cinematic\\LichKing\\LichKing.mdx" : null); if (!own) return;
+  // units have a talking head of their own; buildings and anything without one show the whole model
+  let model = /^Units/i.test(own) ? await viewer.load(own.replace(/\.mdx$/i, "_Portrait.mdx"), p => solver(p)).catch(() => null) : null, head = !!model;
+  if (!model) model = key === "lichkingawake" ? lich.models.figure : await viewer.load(own, p => solver(p)).catch(() => null);
+  if (!model || token !== showPortrait.token) return;
+  const inst = model.addInstance(), names = model.sequences.map(q => q.name.trim().toLowerCase());
+  let seq = head ? names.findIndex(n => n.startsWith("portrait") && !n.includes("talk")) : -1;
+  if (seq < 0) seq = names.findIndex(n => /^stand/.test(n) && !/upgrade|alternate|ready|work/.test(n));
+  if (seq < 0) seq = sequenceIndex(model, "stand");
+  inst.turning = 0; if (!head && /^Buildings/i.test(own)) inst.timeScale = 0; // a building in the portrait stands still
+  inst.setSequence(seq); inst.setSequenceLoopMode(2); if (o.team != null) inst.setTeamColor(o.team); inst.setScene(portraitScene);
+  const c = model.cameras && model.cameras[0], cam2 = portraitScene.camera;
+  if (c) { cam2.perspective(c.fieldOfView * 0.75, 164 / 178, Math.max(1, c.nearClippingPlane || 8), 20000); cam2.moveToAndFace([...c.position], [...c.targetPosition], [0, 0, 1]); }
+  else { const b = model.bounds || { x: 0, y: 0, z: 100, r: 200 }, r = b.r || 200; cam2.perspective(Math.PI / 4, 164 / 178, 8, 20000); cam2.moveToAndFace([b.x + r * 2.1, b.y - r * 1.1, b.z + r * 0.9], [b.x, b.y, b.z], [0, 0, 1]); }
+  portrait = inst;
+}
+function renderPortrait() { // drawn straight onto the map canvas, in the portrait window of the console frame
+  const win = selected && portrait && document.querySelector("#console .portrait"); if (!win || !portraitScene) return;
+  const hole = win.getBoundingClientRect(), b = canvas.getBoundingClientRect(), k = canvas.width / b.width, gl = viewer.gl;
+  const v = portraitScene.viewport; v[0] = Math.round((hole.left - b.left) * k); v[1] = Math.round((b.bottom - hole.bottom) * k); v[2] = Math.round(hole.width * k); v[3] = Math.round(hole.height * k);
+  if (portrait.turning) { const a = (performance.now() - portrait.turning) / 1000 * 0.35; portrait.setRotation([0, 0, Math.sin(a / 2), Math.cos(a / 2)]); }
+  gl.enable(gl.SCISSOR_TEST); portraitScene.startFrame(); portraitScene.renderOpaque(); portraitScene.renderTranslucent();
+}
+/* The game's own console, built from its frame art (the four race skins), without the minimap: the animated portrait
+   with life and mana under it, the name and details on black in the middle, the inventory, and the command card. */
+const RACE = { 0: "Orc", 1: "Human", 2: "NightElf", 3: "Undead", 9: "Undead" };
+const CMD = "ReplaceableTextures\\CommandButtons\\BTN", UNIT_CMDS = [["Move", "Move"], ["Stop", "Stop"], ["HoldPosition", "Hold Position"], ["Attack", "Attack"], ["Patrol", "Patrol"]];
+const heroCard = (skills, items) => ({ card: [...UNIT_CMDS, null, null, ["Skillz", "Hero Abilities"], ...skills], items });
+const workerCard = (...jobs) => ({ card: [...UNIT_CMDS, null, null, null, ...jobs] });
+const trains = (...units) => ({ card: [...units, ...Array(Math.max(0, 7 - units.length)).fill(null), ["RallyPoint", "Set Rally Point"]] });
+const PANEL = { // command card (4 x 3, left to right, top to bottom) and items carried
+  greathall: trains(["Peon", "Train Peon"]), orcbarracks: trains(["Grunt", "Train Grunt"], ["Headhunter", "Train Troll Headhunter"], ["Demolisher", "Train Demolisher"]),
+  altarofstorms: trains(["HeroFarSeer", "Summon Far Seer"], ["HeroBlademaster", "Summon Blademaster"], ["HeroTaurenChieftain", "Summon Tauren Chieftain"], ["ShadowHunter", "Summon Shadow Hunter"]),
+  warmill: trains(["OrcMeleeUpOne", "Upgrade Melee Weapons"], ["SteelMelee", "Upgrade Armor"]), peon: workerCard(["GatherGold", "Gather"], ["Repair", "Repair"], ["BasicStruct", "Build Structure"]),
+  herofarseer: heroCard([["ChainLightning", "Chain Lightning"], ["FarSight", "Far Sight"], ["SpiritWolf", "Feral Spirit"], ["EarthQuake", "Earthquake"]], ["OrbOfLightning", "BootsOfSpeed", "PendantOfMana"]),
+  necropolis: trains(["Acolyte", "Train Acolyte"]), crypt: trains(["Ghoul", "Train Ghoul"], ["CryptFiend", "Train Crypt Fiend"], ["Gargoyle", "Train Gargoyle"]),
+  graveyard: trains(), ziggurat: trains(), hauntedmine: { card: [] },
+  acolyte: workerCard(["GatherGold", "Gather"], ["Repair", "Restore"], ["ScourgeBuild", "Summon Building"], ["Sacrifice", "Sacrifice"]),
+  herodeathknight: heroCard([["DeathCoil", "Death Coil"], ["DeathPact", "Death Pact"], ["UnholyAura", "Unholy Aura"], ["AnimateDead", "Animate Dead"]], ["OrbOfCorruption", "MaskOfDeath", "RingSkull"]),
+  treeoflife: trains(["Wisp", "Train Wisp"], ["Uproot", "Uproot"]), ancientofwar: trains(["Archer", "Train Archer"], ["Huntress", "Train Huntress"], ["GlaiveThrower", "Train Glaive Thrower"]),
+  altarofelders: trains(["HeroDemonHunter", "Summon Demon Hunter"], ["KeeperOfTheGrove", "Summon Keeper of the Grove"], ["PriestessOfTheMoon", "Summon Priestess of the Moon"], ["HeroWarden", "Summon Warden"]),
+  moonwell: { card: [] }, entangledgoldmine: { card: [] }, wisp: workerCard(["GatherGold", "Gather"], ["NightElfBuild", "Create Building"]),
+  herodemonhunter: heroCard([["ManaBurn", "Mana Burn"], ["ImmolationOn", "Immolation"], ["Evasion", "Evasion"], ["Metamorphosis", "Metamorphosis"]], ["OrbOfVenom", "ClawsOfAttack", "SlippersOfAgility"]),
+  townhall: trains(["BloodElfPeasant", "Train Worker"]), arcanesanctum: trains(["Priest", "Train Priest"], ["Sorceress", "Train Sorceress"], ["SpellBreaker", "Train Spell Breaker"]),
+  elvenguardtower: { card: [null, null, null, ["Attack", "Attack"], null, ["Stop", "Stop"]] }, elvenfarm: { card: [] },
+  bloodelfpeasant: workerCard(["GatherGold", "Gather"], ["Repair", "Repair"], ["HumanBuild", "Build Structure"]),
+  herobloodelf: heroCard([["WallOfFire", "Flame Strike"], ["Banish", "Banish"], ["ManaDrain", "Siphon Mana"], ["MarkOfFire", "Phoenix"]], ["OrbOfFire", "MantleOfIntelligence", "ScepterOfMastery"]),
+  goldmine: { card: [] }, lichkingfrozen: { card: [] },
+  lichkingawake: heroCard([["DeathCoil", "Death Coil"], ["DeathPact", "Death Pact"], ["UnholyAura", "Unholy Aura"], ["AnimateDead", "Animate Dead"]], ["FrostMourne", "HelmutPurple", "OrbOfFrost"]),
+};
+const COVER = { other: [472, 256], Human: [440, 288] }; // where each race's inventory cover plate sits, and how wide it is drawn
+// Game images are BLP files: they are decoded once and handed to the page as ordinary pictures.
+const pictures = new Map();
+function picture(path) {
+  if (!pictures.has(path)) pictures.set(path, (async () => {
+    const r = await fetch(solver(path)); if (!r.ok) return null;
+    const img = new ModelViewer.parsers.blp.Image(); img.load(await r.arrayBuffer()); const d = img.getMipmap(0), c = document.createElement("canvas");
+    c.width = d.width; c.height = d.height; c.getContext("2d").putImageData(d, 0, 0); return c;
+  })().catch(() => null));
+  return pictures.get(path);
+}
+const pictureInto = (img, path) => picture(path).then(c => { if (c) img.src = c.toDataURL(); else img.style.visibility = "hidden"; });
+// The frame is the piece of the game's console that holds the portrait and the name field: from the carved pillar left
+// of the portrait to the end of the name field, closed on the right with the same pillar mirrored.
+const GROW = 350; // the name field is this much wider than in the game: a plain stretch of its top beam is drawn out to cover it
+const FRAME = { lead: 158, right: 488 + GROW, cap: 54, top: 168, width: 158 + 488 + GROW + 54, height: 512 - 168 }, frames = new Map();
+function frameFor(race) {
+  if (!frames.has(race)) frames.set(race, (async () => {
+    const tiles = await Promise.all(["01", "02"].map(n => picture(`UI\\Console\\${race}\\${race}UITile${n}.blp`))); if (tiles.some(t => !t)) return "";
+    const c = document.createElement("canvas"), g = c.getContext("2d"), { lead, right, cap, top, height } = FRAME; c.width = FRAME.width; c.height = height;
+    g.fillStyle = "rgba(0, 0, 0, .7)"; g.fillRect(lead + 64, 250 - top, right - 64, height); g.fillStyle = "#000"; // dark, a little see-through, behind the name field
+    g.fillRect(lead - 100, 436 - top, 164, height);                             // and behind the life and mana boxes
+    g.drawImage(tiles[0], 512 - lead, top, lead, height, 0, 0, lead, height);
+    const a = 230, b = 350; // the stretch of tile two that is drawn out
+    g.drawImage(tiles[1], 0, top, a, height, lead, 0, a, height);
+    g.drawImage(tiles[1], a, top, b - a, height, lead + a, 0, b - a + GROW, height);
+    g.drawImage(tiles[1], b, top, right - GROW - b, height, lead + b + GROW, 0, right - GROW - b, height);
+    g.save(); g.translate(FRAME.width, 0); g.scale(-1, 1); g.drawImage(tiles[0], 512 - lead, top, cap, height, 0, 0, cap, height); g.restore();
+    return c.toDataURL();
+  })());
+  return frames.get(race);
+}
+// Places an element over the frame; x and y are measured on the console tiles (x from the left of tile two).
+function onFrame(el, x, y, w, h) {
+  el.style.left = (x + FRAME.lead) / FRAME.width * 100 + "%"; el.style.top = (y - FRAME.top) / FRAME.height * 100 + "%";
+  el.style.width = w / FRAME.width * 100 + "%"; el.style.height = h / FRAME.height * 100 + "%"; return el;
+}
+function select(o) {
+  selected = o || null; showSelection.key = null; document.getElementById("console").style.display = selected ? "block" : "none";
+  if (!selected) { document.getElementById("ring").style.display = "none"; document.getElementById("tip").style.display = "none"; if (portrait) { portrait.detach(); portrait = null; } }
+}
+function drawConsole(o, key) {
+  const panel = document.getElementById("console"), d = [...(o ? INFO[key] || [key, "", 0, 0, null, null, ""] : ["", "", 0, 0, null, null, ""])], P = PANEL[key] || { card: [] };
+  if (o && o.title) { d[0] = o.title; if (o.state) d[1] = o.state; } // a client's flag and hero carry the client's name
+  const race = o ? RACE[o.team] || "Human" : "Undead", building = d[1] === B, isHero = /^Level/.test(d[1]);
+  const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
+  const iconEl = (name, cls) => { const s = el("div", "slot " + cls), i = el("img"); i.alt = ""; pictureInto(i, CMD + name + ".blp"); s.appendChild(i); return s; };
+  panel.textContent = ""; panel.style.fontSize = panel.getBoundingClientRect().width / 55.5 + "px";
+  const frame = el("img", "frame"); frame.alt = ""; panel.appendChild(frame);
+  frameFor(race).then(url => { if (url) frame.src = url; });
+  panel.appendChild(onFrame(el("div", "slot portrait" + (o ? "" : " dark")), -100, 258, 164, 178));
+  if (d[2]) panel.appendChild(onFrame(el("div", "bar hp", `${d[2]} / ${d[2]}`), -98, 452, 160, 20));
+  if (d[3]) panel.appendChild(onFrame(el("div", "bar mp", `${d[3]} / ${d[3]}`), -98, 481, 160, 20));
+  const card = onFrame(el("div", "card"), 100, 262, 376 + GROW, 250); // the black field with the name, centred
+  card.appendChild(el("div", "name", d[0])); card.appendChild(el("div", "sub", d[1]));
+  if (o && (o.campaign || o.client)) { // a campaign's own numbers, or for the base's other structures the client's totals
+    const box = el("div", "kpis", `<span>Loading numbers…</span>`); card.appendChild(box);
+    fetch((o.campaign ? "stats?id=" + o.campaign : "stats?client=" + encodeURIComponent(o.client)) + ASK.replace("?", "&")).then(r => r.json()).then(v => {
+      if (v.error) throw new Error(v.error); const n = x => x.toLocaleString("en-GB");
+      box.innerHTML = [["Positive replies", n(v.positive)], ["Emails sent", n(v.sent)], ["Leads contacted", n(v.contacted)], ["Bounce rate", v.contacted ? (v.bounced / v.contacted * 100).toFixed(1) + "%" : "–"]].map(([k, x]) => `<div><b>${k}</b>${x}</div>`).join("")
+        + (v.campaigns != null ? `<i>across ${v.campaigns} active campaign${v.campaigns === 1 ? "" : "s"}</i>` : "");
+    }).catch(() => { box.innerHTML = "<span>Numbers unavailable</span>"; });
+  } else if (d[4] || d[5] != null) {
+    const stats = el("div", "stats"), stat = (pic, label, value) => { const st = el("div", "stat"), i = el("img"); i.alt = ""; pictureInto(i, "UI\\Widgets\\Console\\Human\\" + pic + ".blp"); st.appendChild(i); st.appendChild(el("div", "", `<b>${label}</b>${value}`)); stats.appendChild(st); };
+    if (d[4]) stat(isHero ? "infocard-neutral-attack-hero" : building ? "infocard-neutral-attack-piercing" : "infocard-neutral-attack-melee", "Damage:", d[4]);
+    if (d[5] != null) stat(building ? "infocard-neutral-armor-fortified" : isHero ? "infocard-neutral-armor-large" : "infocard-neutral-armor-medium", "Armor:", d[5]);
+    card.appendChild(stats);
+  }
+  panel.insertBefore(card, frame.nextSibling);
+}
+addEventListener("pointermove", e => { // the name of the command or item under the cursor
+  const tip = document.getElementById("tip"), on = e.target.closest && e.target.closest("#console .cmd");
+  if (!on) { tip.style.display = "none"; return; }
+  tip.textContent = on.dataset.tip; tip.style.display = "block"; tip.style.left = Math.min(innerWidth - tip.offsetWidth - 6, e.clientX + 12) + "px"; tip.style.top = e.clientY - 34 + "px";
+});
+function showSelection() { // keeps the ring under the selected thing and the console current
+  const o = selected;
+  if (!o) return;
+  const key = o.info ? o.info() : o.key;
+  if (showSelection.key !== key) { showSelection.key = key; drawConsole(o, key); showPortrait(o, key); }
+  const at = liveInstance(o).localLocation, c = toScreen(at), ring = document.getElementById("ring");
+  if (!c) { ring.style.display = "none"; return; }
+  const w = Math.max(18, o.radius * 2 * c.scale), h = Math.max(8, w * Math.sin(cam.pitch));
+  ring.style.display = "block"; ring.style.width = w + "px"; ring.style.height = h + "px"; ring.style.transform = `translate(${c.x - w / 2 - 2}px, ${c.y - h / 2 - 2}px)`;
+}
+// A small base: a hall on a start spot, a few buildings found room for around it, and workers walking hall <-> mine.
+async function addBase(m, cfg, taken) {
+  const F = -Math.PI / 2, [hx, hy] = cfg.hall, [mx, my] = cfg.mine, toMine = Math.atan2(my - hy, mx - hx);
+  const S = cfg.scale || 1;
+  const place = async (path, x, y, scale = S) => {
+    const inst = await addModel("Buildings\\" + path, [x, y, groundZ(x, y)], scale, F); if (!inst) return null;
+    inst.setSequence(cfg.client ? sequenceIndex(inst.model, "stand work", "stand") : sequenceIndex(inst.model, "stand")); inst.setTeamColor(cfg.team); taken.push([x, y, 290 * S]); selectable(inst, path, cfg.team, 250 * S, { model: "Buildings\\" + path, client: cfg.client }); return inst;
+  };
+  const empty = !!cfg.client && cfg.slots && !cfg.slots.length; // a client with nothing running: the platform stands, with nothing built on it
+  if (cfg.mineModel && !empty) { // this race reshapes the gold mine
+    removeFromMap(m.units, u => /goldmine/.test(modelName(u)) && Math.hypot(u.instance.localLocation[0] - mx, u.instance.localLocation[1] - my) < 200);
+    const mine = await addModel("Buildings\\" + cfg.mineModel, [mx, my, groundZ(mx, my)], S, F);
+    if (mine) { mine.setSequence(sequenceIndex(mine.model, "stand")); mine.setTeamColor(cfg.team); const own = !/Other.GoldMine/i.test(cfg.mineModel); selectable(mine, cfg.mineModel, own ? cfg.team : null, 210 * S, { model: "Buildings\\" + cfg.mineModel, client: cfg.client, mail: !!cfg.client }); }
+  }
+  taken.push([mx, my, 300 * S]);
+  if (!empty) await place(cfg.hallModel, hx, hy);
+  const free = (x, y, r, slope = 45) => {
+    if (x < playRect[0] + 300 || y < playRect[1] + 300 || x > playRect[2] - 300 || y > playRect[3] - 300) return false;
+    let lo = 1e9, hi = -1e9;
+    for (let dx = -r; dx <= r; dx += r / 2) for (let dy = -r; dy <= r; dy += r / 2) { const z = groundZ(x + dx, y + dy); lo = Math.min(lo, z); hi = Math.max(hi, z); }
+    if (hi - lo > slope) return false;                                       // not flat enough (cliff edge, slope, shore)
+    return !taken.some(t => Math.hypot(t[0] - x, t[1] - y) < t[2] + r);
+  };
+  if (cfg.slots) for (const [path, r, x, y, campaign] of cfg.slots) { // a planned base: every building has its place
+    if (await place(path, x, y)) { const o = selectables[selectables.length - 1]; o.radius = r * S; o.height = r * S * 0.5;
+      if (campaign) { const name = campaign.name; o.campaign = campaign.id; o.title = name; o.state = "Active campaign · " + cfg.company; o.label = name.length > 20 ? name.slice(0, 19).trimEnd() + "…" : name; o.stagger = cfg.slots.findIndex(q => q[2] === x && q[3] === y) % 2; } } // each building is one running campaign, and carries its name
+  }
+  for (const [path, r] of cfg.slots ? [] : cfg.buildings) {
+    let done = false;
+    for (let radius = 430; radius <= 1400 && !done; radius += 80) {
+      for (let k = 0; k < 18 && !done; k++) {
+        const a = toMine + Math.PI + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 9);   // start behind the hall, fan outward
+        if (Math.abs(Math.atan2(Math.sin(a - toMine), Math.cos(a - toMine))) < 0.9) continue; // keep the lane to the mine open
+        const x = Math.round((hx + Math.cos(a) * radius) / 64) * 64, y = Math.round((hy + Math.sin(a) * radius) / 64) * 64;
+        if (free(x, y, r * S)) { await place(path, x, y); taken[taken.length - 1][2] = r * S + 50; selectables[selectables.length - 1].radius = r * S; selectables[selectables.length - 1].height = r * S * 0.5; done = true; }
+      }
+    }
+    if (!done) console.warn("no room for", path, "at the", cfg.name, "base");
+  }
+  if (cfg.client && cfg.flagAt) { // the client's flag flies in the corner of the base, with the client's name over it
+    const FLAGS = { 0: "Orc", 1: "Human", 2: "NightElf", 3: "Undead" }, [fx, fy] = cfg.flagAt;
+    const flag = await addModel(`Objects\\InventoryItems\\${FLAGS[cfg.team]}CaptureFlag\\${FLAGS[cfg.team]}CaptureFlag.mdx`, [fx, fy, groundZ(fx, fy)], 2.6, F);
+    if (flag) { flag.setSequence(sequenceIndex(flag.model, "stand")); flag.setTeamColor(cfg.team);
+      selectable(flag, "clientflag", cfg.team, 70, { model: `Objects\\InventoryItems\\${FLAGS[cfg.team]}CaptureFlag\\${FLAGS[cfg.team]}CaptureFlag.mdx`, title: cfg.company, label: cfg.company, client: cfg.client, banner: true, height: 120, state: `${cfg.slots.length || "No"} active campaign${cfg.slots.length === 1 ? "" : "s"}` }); }
+  }
+  if (cfg.hero) { // the race's hero stands out in front of the hall, on the side facing the glacier, clear of the worker lane
+    const toCentre = Math.atan2(GLACIER[1] - hy, GLACIER[0] - hx);
+    let best = null;
+    for (const radius of [470, 560, 650, 760, 880]) for (let k = 0; k < 17 && !best; k++) {
+      const a = toCentre + (k % 2 ? 1 : -1) * Math.ceil(k / 2) * (Math.PI / 12);
+      if (Math.abs(Math.atan2(Math.sin(a - toMine), Math.cos(a - toMine))) < 0.55) continue;
+      const x = hx + Math.cos(a) * radius, y = hy + Math.sin(a) * radius;
+      if (free(x, y, 70, 90)) best = [x, y, toCentre];
+    }
+    if (!best) best = [hx + Math.cos(toCentre) * 470, hy + Math.sin(toCentre) * 470, toCentre];
+    const spot = cfg.heroAt ? [cfg.heroAt[0], cfg.heroAt[1], cfg.heroAt[2]] : [best[0], best[1], groundZ(best[0], best[1])];
+    if (cfg.heroAt) best = [cfg.heroAt[0], cfg.heroAt[1], cfg.heroAt[3]];
+    try { // the hero's model is rebuilt with a bigger or a borrowed weapon before he is placed
+      const P = ModelViewer.parsers.mdlx, bytes = async path => (await fetch(solver(path))).arrayBuffer(), W = cfg.weapon || {};
+      const pm = new P.Model(); pm.load(await bytes("Units\\" + cfg.hero));
+      let blade = bladeOf(pm);
+      if (W.donor) { const from = new P.Model(); from.load(await bytes(W.donor)); blade = borrowWeapon(pm, from, blade, W.length || 140, W.flip) || blade; }
+      else if (W.grow && blade) { growWeapon(pm, blade, W.grow); blade = bladeOf(pm); }
+      const out = pm.saveMdx(), model = await viewer.load(out.buffer || out, q => typeof q === "string" ? solver(q) : q), hero = model.addInstance();
+      hero.setLocation(spot); hero.uniformScale(1.25); hero.setRotation([0, 0, Math.sin(best[2] / 2), Math.cos(best[2] / 2)]);
+      hero.setSequence(sequenceIndex(model, "stand")); hero.setSequenceLoopMode(2); hero.setScene(viewer.map.worldScene); hero.setTeamColor(cfg.team);
+      extras.push({ instance: hero }); taken.push([best[0], best[1], 120]);
+      heroes.push({ instance: hero, team: cfg.team, facing: best[2], blade });
+      selectable(hero, cfg.hero, cfg.team, 75, { model: "Units\\" + cfg.hero, title: cfg.client, label: cfg.client, client: cfg.client, state: "Point of contact · " + cfg.company }); // the hero is the client's contact
+      if (W.orb && blade) { // an enchantment burning on the weapon, riding the bone that carries it
+        const orb = await viewer.load(W.orb, q => solver(q));
+        for (const along of W.orbAt || [0.8]) {
+          const o = orb.addInstance(); o.setParent(hero.nodes[blade.bone]);
+          const pivot = pm.pivotPoints[blade.bone]; o.setLocation(blade.hilt.map((h, k) => h + (blade.tip[k] - h) * along - pivot[k])); // measured from the bone's own centre o.uniformScale(W.orbScale || 1);
+          o.setSequence(sequenceIndex(orb, "stand")); o.setSequenceLoopMode(2); o.setScene(viewer.map.worldScene); extras.push({ instance: o, gone: true });
+        }
+      }
+    } catch (e) { console.warn("hero unavailable:", cfg.hero, e); }
+  }
+  const worker = await viewer.load("Units\\" + cfg.worker, p => solver(p)); if (!worker) return;
+  const seq = { walk: sequenceIndex(worker, "walk", "stand"), carry: sequenceIndex(worker, "walk gold", "walk", "stand"), work: sequenceIndex(worker, "stand work gold", "stand work", "stand"), stand: sequenceIndex(worker, "stand") };
+  const nx = -Math.sin(toMine), ny = Math.cos(toMine), dist = Math.hypot(mx - hx, my - hy);
+  const runs = [];
+  for (let n = 0; n < (cfg.workers ?? 5); n++) { const side = (n - 2) * 40; runs.push([[hx + Math.cos(toMine) * 290 * S + nx * side, hy + Math.sin(toMine) * 290 * S + ny * side], [mx - Math.cos(toMine) * 200 * S + nx * side * 0.6, my - Math.sin(toMine) * 200 * S + ny * side * 0.6]]); }
+  for (const [, r, x, y, campaign] of cfg.slots || []) if (campaign) { // every campaign sends its own runner to the mine and back, as if carrying its emails
+    const d = Math.hypot(mx - x, my - y) || 1, ux = (mx - x) / d, uy = (my - y) / d, k = runs.length;
+    runs.push([[x + ux * (r * S + 40), y + uy * (r * S + 40)], [mx - ux * 200 * S + uy * ((k % 5) - 2) * 22, my - uy * 200 * S - ux * ((k % 5) - 2) * 22]]);
+  }
+  for (let n = 0; n < runs.length; n++) {
+    const [a, b] = runs[n];
+    const inst = worker.addInstance(); inst.uniformScale(cfg.workerScale || 1); inst.setTeamColor(cfg.team); inst.setSequenceLoopMode(2); inst.setScene(m.worldScene);
+    const w = { instance: inst, mobile: true, hall: a, mine: b, length: Math.max(1, Math.hypot(b[0] - a[0], b[1] - a[1])), seq, lift: cfg.lift || 0, state: "atHall", wait: n < (cfg.workers ?? 5) ? n * (2 * dist / WORKER_SPEED + 2.9) / 5 : (n * 2.37) % 9, t: 0 };
+    inst.setLocation([a[0], a[1], groundZ(a[0], a[1]) + w.lift]); inst.setSequence(seq.stand);
+    walkers.push(w); extras.push(w); selectable(inst, cfg.worker, cfg.team, 34, { walker: w, model: "Units\\" + cfg.worker, client: cfg.client });
+  }
+}
+  // The Lich King frozen in his ice tomb on the throne dais, on the cracked-ice patch in front of the glacier's
+  // throne gate, facing the same way the gate does (south-west) so his back is to it.
+// The frozen Lich King, and what the "Awaken" button needs to free him: the same dais without the ice spire and the
+// frozen armour, a standing figure with Frostmourne, and the frost and energy effects.
+let lich = null;
+// A model's weapon, read from its file: the bone the "Weapon Ref" attachment hangs on, where it is gripped (hilt) and
+// the far end of what that bone carries (tip), both in the model's rest pose.
+function bladeOf(pm) {
+  const find = re => pm.attachments.find(a => re.test(a.name.trim())), pivot = o => [...pm.pivotPoints[o.objectId]];
+  const ref = find(/^weapon ref/i), hands = [find(/^hand right ref/i), find(/^hand left ref/i)].filter(Boolean); if (!ref && !hands.length) return null;
+  const dist = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]), name = id => (pm.bones.find(b => b.objectId === id) || {}).name || "";
+  // the bone that carries the weapon: one named for it, else the one the weapon attachment hangs on if that is an arm or
+  // the weapon itself, else the right hand (a caster with no weapon points his hand)
+  const bones = pm.bones.filter(b => /blade|weapon|sword|staff|glaive/i.test(b.name) && !/alternate/i.test(b.name)).map(b => b.objectId);
+  if (ref && /hand|arm|cyl|blade|weapon|sword|staff/i.test(name(ref.parentId))) bones.push(ref.parentId);
+  for (const h of hands) bones.push(h.parentId);
+  for (const bone of bones) {
+    const start = ref ? pivot(ref) : pivot(hands[0]), a = farEnd(pm, bone, start); if (!a) continue;
+    const b = farEnd(pm, bone, a) || start; if (dist(a, b) < 8) continue;
+    const hand = hands.length ? hands.map(pivot).sort((p, q) => Math.min(dist(p, a), dist(p, b)) - Math.min(dist(q, a), dist(q, b)))[0] : start;
+    return dist(a, hand) >= dist(b, hand) ? { bone, hilt: b, tip: a } : { bone, hilt: a, tip: b };
+  }
+  return null;
+}
+// Make a model's own weapon bigger: everything that hangs only on its weapon bones swells out from where it is held.
+function growWeapon(pm, blade, factor) {
+  const bones = new Map([[blade.bone, blade.hilt]]);
+  for (const b of pm.bones) if (/blade|weapon|sword|staff|glaive/i.test(b.name) && !bones.has(b.objectId)) bones.set(b.objectId, [...pm.pivotPoints[b.objectId]]);
+  for (const g of pm.geosets) {
+    const groups = []; let at = 0;
+    for (const n of g.matrixGroups) { const ids = [...g.matrixIndices.slice(at, at + n)]; groups.push(ids.every(id => bones.has(id)) ? bones.get(ids[0]) : null); at += n; }
+    for (let k = 0; k < g.vertexGroups.length; k++) { const c = groups[g.vertexGroups[k]]; if (!c) continue;
+      const v = [g.vertices[k * 3] - c[0], g.vertices[k * 3 + 1] - c[1], g.vertices[k * 3 + 2] - c[2]], d = Math.hypot(v[0], v[1], v[2]);
+      const t = Math.max(0, Math.min(1, (d - 6) / 20)), f = 1 + (factor - 1) * t * t * (3 - 2 * t); // the hand that holds it stays its size
+      for (let j = 0; j < 3; j++) g.vertices[k * 3 + j] = c[j] + v[j] * f;
+    }
+  }
+}
+// Put another model's weapon in this model's hand: its mesh and skin are copied in, laid along the hand, and bound to the hand's bone.
+function borrowWeapon(pm, from, hand, length, flip) {
+  const w = bladeOf(from); if (!w || !hand) return null;
+  if (flip) [w.hilt, w.tip] = [w.tip, w.hilt]; // when the lookup took the handle for the point
+  const sub = (a, b) => [a[0] - b[0], a[1] - b[1], a[2] - b[2]], norm = a => { const l = Math.hypot(a[0], a[1], a[2]) || 1; return [a[0] / l, a[1] / l, a[2] / l]; };
+  const len = Math.hypot(...sub(w.tip, w.hilt)), a = norm(sub(w.tip, w.hilt)), b = norm(sub(hand.tip, hand.hilt)), scale = length / len;
+  const grip = w.hilt.map((h, k) => h + a[k] * len * 0.1), palm = hand.hilt.map((h, k) => (h + hand.tip[k]) / 2);
+  // the smallest turn that takes the weapon's own line onto the hand's
+  const c = [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = a[0] * b[0] + a[1] * b[1] + a[2] * b[2], k = 1 / (1 + dot + 1e-6);
+  const R = [[dot + k * c[0] * c[0], k * c[0] * c[1] - c[2], k * c[0] * c[2] + c[1]], [k * c[1] * c[0] + c[2], dot + k * c[1] * c[1], k * c[1] * c[2] - c[0]], [k * c[2] * c[0] - c[1], k * c[2] * c[1] + c[0], dot + k * c[2] * c[2]]];
+  const turn = v => [R[0][0] * v[0] + R[0][1] * v[1] + R[0][2] * v[2], R[1][0] * v[0] + R[1][1] * v[1] + R[1][2] * v[2], R[2][0] * v[0] + R[2][1] * v[1] + R[2][2] * v[2]];
+  const textures = new Map(), materials = new Map(), like = pm.geosets[0];
+  for (const g of from.geosets) {
+    const groups = []; let at = 0;
+    for (const n of g.matrixGroups) { const ids = [...g.matrixIndices.slice(at, at + n)]; groups.push(ids.length === 1 && ids[0] === w.bone); at += n; }
+    const index = new Map(), V = [], N = [], U = [], F = [];
+    const take = i => { if (!index.has(i)) { index.set(i, V.length / 3);
+      V.push(...turn(sub([g.vertices[i * 3], g.vertices[i * 3 + 1], g.vertices[i * 3 + 2]], grip)).map((x, j) => palm[j] + x * scale));
+      N.push(...turn([g.normals[i * 3], g.normals[i * 3 + 1], g.normals[i * 3 + 2]])); U.push(g.uvSets[0][i * 2], g.uvSets[0][i * 2 + 1]); } return index.get(i); };
+    for (let f = 0; f < g.faces.length; f += 3) { const t = [g.faces[f], g.faces[f + 1], g.faces[f + 2]]; if (t.every(i => groups[g.vertexGroups[i]])) F.push(...t.map(take)); }
+    if (!F.length) continue;
+    if (!materials.has(g.materialId)) { // the weapon's skin comes with it
+      const m = from.materials[g.materialId];
+      for (const l of m.layers) { if (!textures.has(l.textureId)) { textures.set(l.textureId, pm.textures.length); pm.textures.push(from.textures[l.textureId]); } l.textureId = textures.get(l.textureId); l.textureAnimationId = -1; l.animations = []; }
+      materials.set(g.materialId, pm.materials.length); pm.materials.push(m);
+    }
+    const n = Object.assign(Object.create(Object.getPrototypeOf(like)), like, { vertices: new Float32Array(V), normals: new Float32Array(N), uvSets: [new Float32Array(U)], faces: new Uint16Array(F),
+      faceTypeGroups: new Uint32Array([4]), faceGroups: new Uint32Array([F.length]), vertexGroups: new Uint8Array(V.length / 3), matrixGroups: new Uint32Array([1]), matrixIndices: new Uint32Array([hand.bone]),
+      materialId: materials.get(g.materialId), selectionGroup: 0 });
+    if (n.tangents && n.tangents.length) n.tangents = new Float32Array(0); if (n.skin && n.skin.length) n.skin = new Uint8Array(0);
+    pm.geosets.push(n);
+  }
+  return { bone: hand.bone, hilt: palm.map((x, j) => x - b[j] * length * 0.1), tip: palm.map((x, j) => x + b[j] * length * 0.9) };
+}
+function farEnd(pm, bone, hilt) {
+  let tip = null, far = 0;
+  for (const g of pm.geosets) {
+    const groups = []; let at = 0;
+    for (const n of g.matrixGroups) { groups.push([...g.matrixIndices.slice(at, at + n)].includes(bone)); at += n; }
+    for (let k = 0; k < g.vertexGroups.length; k++) if (groups[g.vertexGroups[k]]) {
+      const v = [g.vertices[k * 3], g.vertices[k * 3 + 1], g.vertices[k * 3 + 2]], d = Math.hypot(v[0] - hilt[0], v[1] - hilt[1], v[2] - hilt[2]);
+      if (d > far) { far = d; tip = v; }
+    }
+  }
+  return tip;
+}
+// Where the weapon is in the world for a given moment of a given animation.
+function bladeAt(inst, blade, sequence, frame) {
+  inst.sequence = sequence; inst.frame = frame; inst.recalculateTransformation(); inst.updateNodes(0, true);
+  const m = inst.nodes[blade.bone].worldMatrix, at = p => [m[0] * p[0] + m[4] * p[1] + m[8] * p[2] + m[12], m[1] * p[0] + m[5] * p[1] + m[9] * p[2] + m[13], m[2] * p[0] + m[6] * p[1] + m[10] * p[2] + m[14]];
+  return { hilt: at(blade.hilt), tip: at(blade.tip) };
+}
+// The moment, among the animations whose names match, at which the weapon best suits score(hilt, tip).
+function bestPose(inst, blade, names, score) {
+  let best = null; const was = [inst.sequence, inst.frame];
+  inst.model.sequences.forEach((q, s) => {
+    if (!names.test(q.name.trim())) return;
+    for (let f = q.interval[0]; f <= q.interval[1]; f += 33) { const b = bladeAt(inst, blade, s, f), v = score(b.hilt, b.tip); if (!best || v > best.value) best = { value: v, sequence: s, frame: f }; }
+  });
+  inst.sequence = was[0]; inst.frame = was[1];
+  return best;
+}
+const heroes = [];
+const LICH_FX = {
+  nova: "Abilities\\Spells\\Undead\\FrostNova\\FrostNovaTarget.mdx", shatter: "Abilities\\Spells\\Undead\\FreezingBreath\\FreezingBreathTargetArt.mdx",
+  column: "Abilities\\Spells\\Human\\MassTeleport\\MassTeleportTo.mdx", surge: "Abilities\\Spells\\Human\\MassTeleport\\MassTeleportCaster.mdx",
+  aura: "Abilities\\Spells\\Undead\\FrostArmor\\FrostArmorTarget.mdx", figure: "Units\\Undead\\EvilArthas\\UndeadArthas.mdx",
+};
+async function placeLichKing(m) {
+  const gate = m.doodads.find(d => /icecrownthronegate\.mdx$/i.test(d.instance.model.fetchUrl || ""));
+  const g = gate ? gate.instance.localLocation : [-896, -1664, 319], q = gate ? gate.instance.localRotation : [0, 0, -0.9, -0.43];
+  const facing = 2 * Math.atan2(q[2], q[3]), out = 720; // distance in front of the gate: near the outer edge of the terrace
+  const at = [g[0] + Math.cos(facing) * out, g[1] + Math.sin(facing) * out, 392], grown = WORLD.sites.length ? 1.6 : 1, scale = 1.1 * grown, path = "Doodads\\Cinematic\\LichKing\\LichKing.mdx"; // with many bases around him he is made larger
+  const frozen = await addModel(path, at, scale, facing); if (!frozen) return;
+  try {
+        const P = ModelViewer.parsers.mdlx, raw = await (await fetch(solver(path))).arrayBuffer(), own = p => typeof p === "string" ? solver(p) : p;
+    const build = async (bytes, edit) => { const pm = new P.Model(); pm.load(bytes); edit(pm); const out = pm.saveMdx(); return viewer.load(out.buffer || out, own); };
+    // Out of the ice only the dais is left of this model (the spire, the loose armour and their glows are collapsed);
+    // the Lich King himself is then the game's Death Knight Arthas: dark plate, Frostmourne, on his skeletal horse.
+    const dais = await build(raw, pm => { for (const k of [0, 3, 4, 5]) pm.geosets[k]?.vertices.fill(0); });
+    const ice = await build(raw, pm => pm.geosets.forEach((g, k) => { if (![0, 3, 4, 5].includes(k)) g.vertices.fill(0); })); // the other half: the ice and what is frozen in it
+    const models = {}; for (const k in LICH_FX) if (k !== "figure") models[k] = await viewer.load(LICH_FX[k], p => solver(p));
+    // He is on foot: every triangle of the model that hangs only on the horse's bones is dropped, which leaves the rider.
+    let footZ = 0, blade = null;
+    const sword = models.figure = await build(await (await fetch(solver(LICH_FX.figure))).arrayBuffer(), pm => {
+      const horse = new Set([...pm.bones, ...pm.helpers].filter(b => /hors|hor\d/i.test(b.name)).map(b => b.objectId)); let low = Infinity;
+      for (const g of pm.geosets) {
+        const groups = []; let at = 0;
+        for (const n of g.matrixGroups) { groups.push([...g.matrixIndices.slice(at, at + n)].every(id => horse.has(id))); at += n; }
+        const onHorse = k => groups[g.vertexGroups[k]];
+        for (let f = 0; f < g.faces.length; f += 3) {
+          const a = g.faces[f], b = g.faces[f + 1], c = g.faces[f + 2];
+          if (onHorse(a) && onHorse(b) && onHorse(c)) g.faces[f + 1] = g.faces[f + 2] = a;
+          else if (groups.some(x => x)) low = Math.min(low, g.vertices[a * 3 + 2], g.vertices[b * 3 + 2], g.vertices[c * 3 + 2]);
+        }
+      }
+      if (isFinite(low)) footZ = low;
+      blade = bladeOf(pm);
+    });
+    // A plain beam of light in a team's colour: three crossed strips, 100 long, glowing down the middle.
+    // It is only ever scaled evenly (stretching one axis of a turned model shears it), so each thickness is its own model.
+    const columnBytes = await (await fetch(solver(LICH_FX.column))).arrayBuffer(), rays = {};
+    for (const [kind, half] of [["core", 1.1], ["halo", 3.2], ["streak", 9]]) rays[kind] = await build(columnBytes, pm => {
+      const g = pm.geosets[0], rings = kind === "streak" ? [[0, 0.04], [30, 0.5], [70, 0.5], [100, 0.04]] : [[0, 0.04], [0.8, 0.5], [99.2, 0.5], [100, 0.04]], n = 3 * 2 * rings.length, V = new Float32Array(n * 3), N = new Float32Array(n * 3), U = new Float32Array(n * 2), F = [];
+      for (let k = 0; k < 3; k++) {
+        const a = k * Math.PI / 3, cx = Math.cos(a) * half, cy = Math.sin(a) * half, base = k * 2 * rings.length;
+        rings.forEach(([z, v], r) => [-1, 1].forEach((side, j) => { const i = base + r * 2 + j; V.set([cx * side, cy * side, z], i * 3); N.set([0, 0, 1], i * 3); U.set([j, v], i * 2); }));
+        for (let r = 0; r < rings.length - 1; r++) { const i = base + r * 2; F.push(i, i + 1, i + 3, i, i + 3, i + 2); }
+      }
+      g.vertices = V; g.normals = N; g.uvSets = [U]; g.faces = new Uint16Array(F); g.faceTypeGroups = new Uint32Array([4]); g.faceGroups = new Uint32Array([F.length]);
+      g.vertexGroups = new Uint8Array(n); g.matrixGroups = new Uint32Array([1]); g.matrixIndices = new Uint32Array([pm.bones[0].objectId]); g.materialId = 0;
+      const ext = e => { e.boundsRadius = 100; e.min.set([-10, -10, 0]); e.max.set([10, 10, 100]); };
+      ext(g.extent); g.sequenceExtents.forEach(ext); ext(pm.extent);
+      pm.geosets = [g]; pm.geosetAnimations = []; pm.textureAnimations = [];
+      pm.materials = [pm.materials[0]]; pm.materials[0].layers.length = 1;
+      Object.assign(pm.materials[0].layers[0], { animations: [], filterMode: 3, flags: 0xD1, textureId: 0, textureAnimationId: -1, alpha: 1 });
+      for (const t of pm.textures) { t.replaceableId = 2; t.path = ""; }
+      for (const b of pm.bones) { b.animations = []; b.geosetId = -1; b.geosetAnimationId = -1; b.flags = 256; b.parentId = -1; } // plain bones: no camera-facing, no motion
+      for (const b of pm.helpers) { b.animations = []; b.flags = 0; b.parentId = -1; }
+      for (const e of pm.particleEmitters2) { e.animations = []; e.emissionRate = 0; }
+    });
+    if (!dais || !sword) return;
+    const mx = -145 * scale, my = 17 * scale; // where the armour sits on the dais, in the model's own axes
+    const seat = [at[0] + Math.cos(facing) * mx - Math.sin(facing) * my, at[1] + Math.sin(facing) * mx + Math.cos(facing) * my, at[2] + 131 * scale];
+    lich = { hand: { scale: 1.9 * grown, weapon: 9, raise: 4, raised: 350, footZ, blade }, rays, ice, frozen: extras.find(e => e.instance === frozen), dais, models, at, seat, scale, facing, awake: false, parts: [], timers: [] };
+    selectable(frozen, "lichking", 9, 150, { height: 150, live: () => (lich.awake && lich.king) || frozen, info: () => lich.awake && lich.king ? "lichkingawake" : "lichkingfrozen" });
+    selectables[selectables.length - 1].instance = frozen;
+    const b = document.getElementById("lich"); b.hidden = false; b.onclick = toggleLichKing;
+  } catch (e) { console.warn("Lich King awakening unavailable:", e); }
+}
+function toggleLichKing() {
+  const L = lich; if (!L) return;
+  const spawn = (model, pos, scale, seq, loop, lit) => { // lit: an effect that glows through the fog
+    if (!model) return null;
+    const inst = model.addInstance(); inst.setLocation(pos); inst.uniformScale(scale); inst.setRotation([0, 0, Math.sin(L.facing / 2), Math.cos(L.facing / 2)]);
+    inst.setSequence(Math.max(0, seq)); inst.setSequenceLoopMode(loop ? 2 : 1); inst.setScene(viewer.map.worldScene);
+    const entry = { instance: inst, gone: !!lit }; extras.push(entry); L.parts.push(entry);
+    if (!loop && lit !== "keep") { const q = model.sequences[Math.max(0, seq)]; later(q.interval[1] - q.interval[0], () => drop(entry)); } // one-shot effects go when they finish
+    return inst;
+  };
+  const later = (ms, fn) => L.timers.push(setTimeout(fn, ms));
+  const drop = entry => { entry.gone = true; entry.instance.hide(); const i = extras.indexOf(entry); if (i >= 0) extras.splice(i, 1); };
+  for (const t of L.timers) clearTimeout(t); L.timers = [];
+  for (const e of L.parts) drop(e); L.parts = [];
+  for (const h of heroes) { // the heroes go back to standing guard
+    const i = h.instance; i.setRotation([0, 0, Math.sin(h.facing / 2), Math.cos(h.facing / 2)]); i.timeScale = 1; i.setSequence(sequenceIndex(i.model, "stand")); i.setSequenceLoopMode(2);
+  }
+  L.awake = !L.awake; document.getElementById("lich").textContent = L.awake ? "Refreeze the Lich King" : "Awaken the Lich King";
+  fogKey = "";
+  if (!L.awake) { L.frozen.gone = false; L.frozen._fog = undefined; L.frozen.instance.show(); return; }
+  const M = L.models, seq = (model, ...n) => sequenceIndex(model, ...n), ice = [L.seat[0], L.seat[1], L.seat[2] + 40], feet = L.seat;
+  // The tomb is swapped for its two halves: the dais, which stays, and the ice with the armour in it, which the heroes melt.
+  const MELT_AT = 700, MELT = 1900, FREE = MELT_AT + MELT; // how long the beams play on the ice before it breaks
+  L.king = null; L.frozen.gone = true; L.frozen.instance.hide();
+  spawn(L.dais, L.at, L.scale, 0, true);
+  const block = spawn(L.ice, L.at, L.scale, 0, true);
+  // 2. The ice stands untouched under the beams...
+  later(MELT_AT, () => {
+    // 3. ...until it gives way and he breaks out, sword low.
+    later(MELT, () => {
+      block.hide();
+      if (M.shatter) spawn(M.shatter, feet, 1.15, seq(M.shatter, "death large"), false, true);
+      spawn(M.nova, feet, 1.7, 0, false, true);
+      const king = spawn(M.figure, [feet[0], feet[1], feet[2] - L.hand.footZ * L.hand.scale], L.hand.scale, seq(M.figure, "stand ready"), true); L.king = king; fogKey = "";
+      king.setTeamColor(9);
+    });
+  });
+  // A straight beam of light from one point to another, in a team's colour.
+  const beam = (from, to, team, kind) => {
+    const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(d[0], d[1], d[2]) || 1, inst = spawn(L.rays[kind], from, len / 100, 1, true, true); if (!inst) return null;
+    inst.setRotation(aim(d)); inst.setTeamColor(team); return inst;
+  };
+  const aim = d => { // the turn that points a model's up axis along d
+    const len = Math.hypot(d[0], d[1], d[2]) || 1, q = [-d[1] / len, d[0] / len, 0, 1 + d[2] / len], n = Math.hypot(q[0], q[1], q[3]);
+    return n < 1e-6 ? [1, 0, 0, 0] : [q[0] / n, q[1] / n, 0, q[3] / n];
+  };
+  // Run an animation up to one moment and stay there: its own clock is stopped so nothing moves it afterwards.
+  const hold = (inst, sequence, frame, lead = 400) => {
+    const q = inst.model.sequences[sequence].interval, from = Math.max(q[0], frame - lead), started = performance.now();
+    inst.setSequence(sequence); inst.setSequenceLoopMode(1); inst.timeScale = 0; inst.frame = from;
+    const id = setInterval(() => { const f = Math.min(frame, from + performance.now() - started); inst.frame = f; if (f >= frame) clearInterval(id); }, 16);
+    L.timers.push(id);
+  };
+  // Energy flowing along a beam: a steady core and glow, and bright streaks running down it from its start to its end.
+  const flow = (from, to, team, speed = 1500) => {
+    const d = [to[0] - from[0], to[1] - from[1], to[2] - from[2]], len = Math.hypot(d[0], d[1], d[2]) || 1, started = performance.now();
+    beam(from, to, team, "core"); beam(from, to, team, "halo");
+    const streak = Math.min(300, len / 3), count = Math.max(2, Math.round(len / 600)), streaks = [];
+    for (let k = 0; k < count; k++) { const s = beam(from, to, team, "streak"); if (s) streaks.push(s); }
+    L.timers.push(setInterval(() => {
+      const t = (performance.now() - started) / 1000;
+      streaks.forEach((s, k) => { const along = (t * speed + k * len / count) % len, room = Math.min(streak, len - along);
+        s.setLocation([from[0] + d[0] / len * along, from[1] + d[1] / len * along, from[2] + d[2] / len * along]); s.setUniformScale(room / 100); });
+    }, 16));
+  };
+  // 4. Free, he raises Frostmourne: of all his moves, the moment the blade points most nearly straight up, held.
+  later(FREE + 700, () => {
+    const B = L.hand.blade, up = (h, t) => (t[2] - h[2]) / (Math.hypot(t[0] - h[0], t[1] - h[1], t[2] - h[2]) || 1);
+    const pose = B && bestPose(L.king, B, /^(attack|spell|stand)/i, up);
+    L.pose = pose || { sequence: L.hand.raise, frame: M.figure.sequences[L.hand.raise].interval[0] + L.hand.raised };
+    hold(L.king, L.pose.sequence, L.pose.frame, 500);
+  });
+  // 5. ...and as it comes up the blue energy starts: a column around him that keeps channelling into the blade.
+  later(FREE + 1200, () => {
+    const col = spawn(M.column, feet, 0.75, seq(M.column, "birth"), false, "keep");
+    spawn(M.surge, feet, 0.6, 0, false, true);
+    later(880, () => { col.setSequence(seq(M.column, "stand")); col.setSequenceLoopMode(2); });
+  });
+  later(FREE + 1400, () => { // ...and a beam of blue energy leaves the blade along the blade's own line, up into the sky
+    const B = L.hand.blade, now = B ? bladeAt(L.king, B, L.pose.sequence, L.pose.frame) : null;
+    const hilt = now ? now.hilt : [feet[0], feet[1], feet[2] + 250], tip = now ? now.tip : [feet[0], feet[1], feet[2] + 400];
+    const d = [tip[0] - hilt[0], tip[1] - hilt[1], tip[2] - hilt[2]], len = Math.hypot(d[0], d[1], d[2]) || 1, far = [tip[0] + d[0] / len * 4500, tip[1] + d[1] / len * 4500, tip[2] + d[2] / len * 4500];
+    flow(hilt, far, 9, 2600); flow(tip, far, 1, 2000);
+    const bolt = () => { const s = spawn(M.surge, tip, 0.35, 0, false, true); if (s) { s.setScale([0.3, 0.3, 3]); s.setRotation(aim(d)); } later(1300, bolt); };
+    bolt();
+  });
+  // 1. First of all the four heroes turn to the tomb, level their weapons at it, and each fires energy of their own colour into the ice.
+  const heart = [feet[0], feet[1], feet[2] + 150];
+  later(0, () => {
+    for (const h of heroes) {
+      const i = h.instance, at = i.localLocation, face = Math.atan2(heart[1] - at[1], heart[0] - at[0]);
+      i.setRotation([0, 0, Math.sin(face / 2), Math.cos(face / 2)]);
+      const to = [heart[0] - at[0], heart[1] - at[1], heart[2] - at[2]], n = Math.hypot(to[0], to[1], to[2]), u = [to[0] / n, to[1] / n, to[2] / n];
+      const reach = (hl, t) => { const b = [t[0] - hl[0], t[1] - hl[1], t[2] - hl[2]], bl = Math.hypot(b[0], b[1], b[2]) || 1; // weapon pointing at him, and held out toward him
+        return 400 * (b[0] * u[0] + b[1] * u[1] + b[2] * u[2]) / bl + (t[0] - at[0]) * u[0] + (t[1] - at[1]) * u[1] + (t[2] - at[2]) * u[2]; };
+      h.pose = h.blade && bestPose(i, h.blade, /^(attack|spell)(?!.*(alternate|throw))/i, reach);
+      if (h.pose) hold(i, h.pose.sequence, h.pose.frame);
+    }
+  });
+  later(500, () => {
+    for (const h of heroes) {
+      const i = h.instance, at = i.localLocation, from = h.pose ? bladeAt(i, h.blade, h.pose.sequence, h.pose.frame).tip : [at[0], at[1], at[2] + 120];
+      flow(from, heart, h.team);
+    }
+  });
+  later(FREE + 3600, () => { // he keeps Frostmourne raised for as long as he channels
+    spawn(M.aura, [feet[0], feet[1], feet[2] + 60], 1.5, seq(M.aura, "stand"), true, true);
+    const pulse = () => { spawn(M.surge, feet, 0.6, 0, false, true); later(2600, pulse); };
+    later(600, pulse);
+  });
+}
+const MAP_EXTRAS = {
+  async UndeadX08(m) {
+    await placeLichKing(m);
+    // Clear the map's own creatures, items and editor start markers so the new bases have the place to themselves.
+    removeFromMap(m.units, u => /^game\/(units|objects\/inventoryitems|objects\/startlocation)\//.test(modelName(u)));
+    // Everything the map had outside the glacier goes: the ground there is new.
+    const far = w => { const [x, y] = w.instance.localLocation; return WORLD.sites.some(q => x > q.x0 - 200 && x < q.x1 + 200 && y > q.y0 - 200 && y < q.y1 + 200); }; // only what stood where a platform now is
+    // ...but its trees, rocks and small props are kept and set out again: trees in woods on the rises, the rest scattered.
+    let seed = 99; const rnd = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296, hist = {};
+    const isTree = n => /tree/.test(n), isSmall = n => /rock|stone|icicle|crystal|shroom|bush|plant|log|stump|skull|bone|rubble|snowman|igloo|pile|debris|ruin|pillar|obelisk|statue|torch|brazier|crate|barrel|fence|post|sign|grave|tomb|spike/.test(n) && !/gate|bridge|wall|throne|force|cinematic|waterfall|door/.test(n);
+    const groves = WORLD.groves || [], spot = tree => {
+      for (let k = 0; k < 40; k++) {
+        let x, y;
+        if (tree && groves.length) { const g = groves[Math.floor(rnd() * groves.length)], a = rnd() * 6.283, d = Math.sqrt(rnd()) * g[2] * 0.95; x = g[0] + Math.cos(a) * d; y = g[1] + Math.sin(a) * d; }
+        else { x = mapRect[0] + 300 + rnd() * (mapRect[2] - 600); y = mapRect[1] + 300 + rnd() * (mapRect[3] - 600); }
+        if (WORLD.open(x, y, tree ? 230 : 260)) return [x, y];
+      }
+      return null;
+    };
+    for (const list of [m.doodads, m.units]) for (let i = list.length - 1; i >= 0; i--) {
+      const w = list[i]; if (!w.instance || !far(w)) continue;
+      const n = modelName(w), tree = isTree(n), at = FULL && list === m.doodads && (tree || isSmall(n)) ? spot(tree) : null;
+      hist[n.split("/").pop()] = (hist[n.split("/").pop()] || 0) + 1;
+      if (at) w.instance.setLocation([at[0], at[1], groundZ(at[0], at[1])]); else { w.instance.hide(); list.splice(i, 1); }
+    }
+    window.FAR = hist; if (m.terrainDoodads) removeFromMap(m.terrainDoodads, far);
+    const RACES = [
+      { name: "Orc", team: 0, hallModel: "Orc\\GreatHall\\GreatHall.mdx", mineModel: "Other\\GoldMine\\Goldmine.mdx", worker: "Orc\\Peon\\peon.mdx", hero: "Orc\\HeroFarSeer\\HeroFarSeer.mdx",
+        pool: [["Orc\\OrcBarracks\\OrcBarracks.mdx", 230, "Barracks"], ["Orc\\AltarOfStorms\\AltarofStorms.mdx", 200, "Altar of Storms"], ["Orc\\WarMill\\WarMill.mdx", 200, "War Mill"], ["Orc\\Beastiary\\Beastiary.mdx", 220, "Beastiary"], ["Orc\\SpiritLodge\\SpiritLodge.mdx", 200, "Spirit Lodge"],
+          ["Orc\\TaurenTotem\\TaurenTotem.mdx", 210, "Tauren Totem"], ["Orc\\TrollBurrow\\TrollBurrow.mdx", 150, "Orc Burrow"], ["Orc\\WatchTower\\WatchTower.mdx", 120, "Watch Tower"], ["Orc\\VoodooLounge\\VoodooLounge.mdx", 190, "Voodoo Lounge"]] },
+      { name: "Blood Elf", team: 1, hallModel: "Human\\TownHall\\TownHall.mdx", mineModel: "Other\\GoldMine\\Goldmine.mdx", worker: "Critters\\BloodElfPeasant\\BloodElfPeasant.mdx", hero: "Human\\HeroBloodElf\\HeroBloodElf.mdx",
+        pool: [["Human\\ArcaneSanctum\\ArcaneSanctum.mdx", 230, "Arcane Sanctum"], ["Other\\ElvenGuardTower\\ElvenGuardTower.mdx", 130, "Guard Tower"], ["Other\\ElvenFarm\\ElvenFarm.mdx", 150, "Farm"], ["Human\\HumanBarracks\\HumanBarracks.mdx", 230, "Barracks"], ["Human\\Blacksmith\\Blacksmith.mdx", 200, "Blacksmith"],
+          ["Human\\AltarOfKings\\AltarOfKings.mdx", 200, "Altar of Kings"], ["Human\\ArcaneVault\\ArcaneVault.mdx", 190, "Arcane Vault"], ["Human\\Workshop\\Workshop.mdx", 220, "Workshop"], ["Human\\GryphonAviary\\GryphonAviary.mdx", 210, "Gryphon Aviary"], ["Human\\HumanLumberMill\\HumanLumberMill.mdx", 210, "Lumber Mill"]] },
+      { name: "Night Elf", team: 2, hallModel: "NightElf\\TreeOfLife\\TreeofLife.mdx", mineModel: "NightElf\\EntangledGoldmine\\EntangledGoldmine.mdx", worker: "NightElf\\Wisp\\Wisp.mdx", lift: 40, hero: "NightElf\\HeroDemonHunter\\HeroDemonHunter.mdx",
+        pool: [["NightElf\\AncientOfWar\\AncientofWar.mdx", 230, "Ancient of War"], ["NightElf\\AltarOfElders\\AltarOfElders.mdx", 200, "Altar of Elders"], ["NightElf\\MoonWell\\MoonWell.mdx", 140, "Moon Well"], ["NightElf\\AncientOfLore\\AncientofLore.mdx", 220, "Ancient of Lore"], ["NightElf\\AncientOfWind\\AncientofWind.mdx", 220, "Ancient of Wind"],
+          ["NightElf\\HuntersHall\\HuntersHall.mdx", 220, "Hunter's Hall"], ["NightElf\\ChimaeraRoost\\ChimaeraRoost.mdx", 200, "Chimaera Roost"], ["NightElf\\AncientProtector\\AncientProtector.mdx", 150, "Ancient Protector"], ["NightElf\\AncientOfWonder\\AncientOfWonder.mdx", 190, "Ancient of Wonders"]] },
+      { name: "Undead", team: 3, hallModel: "Undead\\Necropolis\\Necropolis.mdx", mineModel: "Undead\\HauntedMine\\HauntedMine.mdx", worker: "Undead\\Acolyte\\Acolyte.mdx", hero: "Undead\\HeroDeathKnight\\HeroDeathKnight.mdx",
+        pool: [["Undead\\Crypt\\Crypt.mdx", 230, "Crypt"], ["Undead\\Graveyard\\Graveyard.mdx", 200, "Graveyard"], ["Undead\\Ziggurat\\Ziggurat.mdx", 150, "Ziggurat"], ["Undead\\AltarOfDarkness\\AltarOfDarkness.mdx", 200, "Altar of Darkness"], ["Undead\\SlaughterHouse\\SlaughterHouse.mdx", 230, "Slaughterhouse"],
+          ["Undead\\TempleOfTheDamned\\TempleOfTheDamned.mdx", 210, "Temple of the Damned"], ["Undead\\BoneYard\\BoneYard.mdx", 230, "Boneyard"], ["Undead\\SacrificialPit\\SacrificialPit.mdx", 190, "Sacrificial Pit"], ["Undead\\TombOfRelics\\TombOfRelics.mdx", 180, "Tomb of Relics"]] },
+    ];
+    for (const R of RACES) for (const [path, , name] of R.pool) { const key = path.split("\\").pop().replace(/\.mdx$/i, "").toLowerCase(); if (!INFO[key]) INFO[key] = [name, B, 1000, 0, null, 5, ""]; }
+    // One base to a platform. Along the side that faces the glacier stand the hall and the gold mine, with the hero
+    // between them at the very edge; behind them the other buildings stand in rows.
+    let pick = 7;
+    const BASES = WORLD.sites.map(q => {
+      const R = RACES[q.race], p = q.pitch, f = q.front, t = [-f[1], f[0]], cx = (q.x0 + q.x1) / 2, cy = (q.y0 + q.y1) / 2;
+      const at = (u, v) => [cx + f[0] * (q.deep / 2 - v) + t[0] * (u - q.wide / 2), cy + f[1] * (q.deep / 2 - v) + t[1] * (u - q.wide / 2)];
+      const slots = [];
+      for (let k = 0; k < q.n; k++) {
+        const row = Math.floor(k / q.cols), inRow = Math.min(q.cols, q.n - row * q.cols), col = k % q.cols, [path, r] = R.pool[(pick = (pick * 1103515245 + 12345) >>> 0, (pick >>> 8) % R.pool.length)];
+        slots.push([path, r, ...at(128 + (col + 0.5 + (q.cols - inRow) / 2) * p, 128 + (row + 1.5) * p), q.campaigns[k]]);
+      }
+      revealRect(q.x0 - 260, q.y0 - 260, q.x1 + 260, q.y1 + 260);
+      const edge = at(q.wide / 2, 60);
+      const far = Math.max(100, q.cut * 64 + 110), flagAt = [q.x0 + far, q.y1 - far]; // the top-left corner as the map is first seen
+      return { ...R, scale: p / 530, slots, workers: q.n ? 3 : 0, client: q.client, company: q.company || q.client, flagAt, centre: [cx, cy], hall: at(q.wide / 2 - 1.5 * p, 128 + 0.55 * p), mine: at(q.wide / 2 + 1.5 * p, 128 + 0.55 * p), heroAt: [edge[0], edge[1], groundZ(edge[0], edge[1]), Math.atan2(GLACIER[1] - edge[1], GLACIER[0] - edge[0])] };
+    });
+    // The map's own buildings that would sit inside a new base make way for it.
+    const cleared = removeFromMap(m.units, u => /\/buildings\//.test(modelName(u)) && !/goldmine/.test(modelName(u)) && BASES.some(b => Math.hypot(u.instance.localLocation[0] - b.hall[0], u.instance.localLocation[1] - b.hall[1]) < 900));
+    if (cleared) console.info("removed", cleared, "map buildings inside the new bases");
+    const taken = [...m.doodads, ...m.units].filter(w => w.instance).map(w => [w.instance.localLocation[0], w.instance.localLocation[1], /tree/.test(modelName(w)) ? 90 : 150]);
+    for (const b of BASES) await addBase(m, b, taken);
+    // Life: two guards walk the edge of every platform, and penguins, seals and owls roam the ground between them.
+    const GUARD = ["Orc\\Grunt\\grunt.mdx", "Human\\Footman\\Footman.mdx", "NightElf\\Archer\\Archer.mdx", "Undead\\Ghoul\\Ghoul.mdx"];
+    for (const q of FULL ? WORLD.sites : []) {
+      const c = q.cut * 128 + 80, e = 80, round = [[q.x0 + c, q.y0 + e], [q.x1 - c, q.y0 + e], [q.x1 - e, q.y0 + c], [q.x1 - e, q.y1 - c], [q.x1 - c, q.y1 - e], [q.x0 + c, q.y1 - e], [q.x0 + e, q.y1 - c], [q.x0 + e, q.y0 + c]];
+      for (const start of [0, 4]) addRoamer("Units\\" + GUARD[q.race], round[start], { team: q.race, speed: 190, k: start, next: r => round[r.k = (r.k + 1) % round.length], rest: () => Math.random() < 0.25 ? 1.5 + Math.random() * 2 : 0.05 });
+    }
+    const wander = r => { for (let k = 0; k < 12; k++) { const a = Math.random() * 6.283, d = 200 + Math.random() * 600, x = r.at[0] + Math.cos(a) * d, y = r.at[1] + Math.sin(a) * d; if (WORLD.open(x, y, 220)) return [x, y]; } return r.at; };
+    for (let k = 0, placed = 0; FULL && k < 2000 && placed < 70; k++) {
+      const x = mapRect[0] + 600 + rnd() * (mapRect[2] - 1200), y = mapRect[1] + 600 + rnd() * (mapRect[3] - 1200); if (!WORLD.open(x, y, 260) || Math.hypot(x - GLACIER[0], y - GLACIER[1]) > 8500) continue;
+      const kind = placed++ % 5; addRoamer(kind < 3 ? "Units\\Critters\\Penguin\\Penguin.mdx" : kind === 3 ? "Units\\Critters\\Seal\\Seal.mdx" : "Units\\Critters\\SnowOwl\\SnowOwl.mdx", [x, y], { speed: kind === 4 ? 150 : 70, lift: kind === 4 ? 220 : 0, next: wander, rest: () => 1 + Math.random() * 5 });
+    }
+    bases = BASES.map(b => [b.centre[0], b.centre[1], groundZ(b.centre[0], b.centre[1])]); baseIndex = -1; overview();
+    document.getElementById("status").textContent = WORLD.clients ? `${BASES.length} client${BASES.length === 1 ? "" : "s"} · ${BASES.reduce((n, b) => n + b.slots.length, 0)} active campaigns` : `Test world (${WORLD.failed || "no client data"}) · ${BASES.length} bases`;
+  },
+};
+/* ---- tree skins: the library always uses the summer texture; use the one each destructable type names ---- */
+function fixTreeSkins() {
+  const cache = new Map(); let n = 0;
+  for (const d of viewer.map.doodads) {
+    const file = d.row && d.row.string("texFile"); if (!file) continue;
+    const id = d.row.number("texID") || 31, model = d.instance.model;
+    (model.textures || []).forEach((t, i) => {
+      if (t.replaceableId !== id) return;
+      const key = file.toLowerCase();
+      if (!cache.has(key)) cache.set(key, viewer.load(file + ".blp", p => solver(p)));
+      cache.get(key).then(tex => tex && d.instance.setTexture(i, tex));
+      n++;
+    });
+  }
+  return n;
+}
+
+const cam = { target: [0, 0, 0], dist: 9000, yaw: -Math.PI / 2, pitch: 0.98 };
+const GAME_PITCH = 56 * Math.PI / 180; // the game camera's 304 degree angle of attack
+let bases = [], baseIndex = -1;
+function overview() {
+  if (WORLD.sites.length) { // the glacier and every base, and no more of the map than that
+    let x0 = GLACIER[0] - WORLD.keep, y0 = GLACIER[1] - WORLD.keep, x1 = GLACIER[0] + WORLD.keep, y1 = GLACIER[1] + WORLD.keep;
+    for (const q of WORLD.sites) { x0 = Math.min(x0, q.x0); y0 = Math.min(y0, q.y0); x1 = Math.max(x1, q.x1); y1 = Math.max(y1, q.y1); }
+    cam.target = [(x0 + x1) / 2, (y0 + y1) / 2, 0]; cam.dist = Math.max(x1 - x0, (y1 - y0) * 1.25) * 1.12 + 1500; cam.yaw = -Math.PI / 2; cam.pitch = 1.0; return;
+  }
+  const w = playRect[2] - playRect[0], h = playRect[3] - playRect[1];
+  cam.target = [(playRect[0] + playRect[2]) / 2, (playRect[1] + playRect[3]) / 2, 0];
+  cam.dist = Math.max(w, h) * 1.05; cam.yaw = -Math.PI / 2; cam.pitch = 1.15;
+}
+function gameView(p) { cam.target = [p[0], p[1], p[2] || 0]; cam.dist = 2900; cam.yaw = -Math.PI / 2; cam.pitch = GAME_PITCH; }
+function nextBase() { if (!bases.length) return overview(); baseIndex = (baseIndex + 1) % bases.length; gameView(bases[baseIndex]); }
+function applyCamera() {
+  const m = viewer.map; if (!m) return;
+  const w = canvas.clientWidth, h = canvas.clientHeight, dpr = Math.min(devicePixelRatio || 1, 2);
+  if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); }
+  const s = m.worldScene;
+  s.viewport[0] = 0; s.viewport[1] = 0; s.viewport[2] = canvas.width; s.viewport[3] = canvas.height;
+  s.camera.perspective(Math.PI / 4, canvas.width / canvas.height, 32, 100000);
+  const cp = Math.cos(cam.pitch), from = [cam.target[0] + cam.dist * cp * Math.cos(cam.yaw), cam.target[1] + cam.dist * cp * Math.sin(cam.yaw), cam.target[2] + cam.dist * Math.sin(cam.pitch)];
+  s.camera.moveToAndFace(from, cam.target, [0, 0, 1]);
+}
+function pan(dx, dy) { // screen-space pan on the ground plane
+  const k = cam.dist / canvas.clientHeight, fx = -Math.cos(cam.yaw), fy = -Math.sin(cam.yaw), rx = -fy, ry = fx;
+  cam.target[0] += (-dx * rx + dy * fx) * k; cam.target[1] += (-dx * ry + dy * fy) * k;
+}
+// The point on the ground (at the camera target's height) under a screen position, or null above the horizon.
+function groundUnder(clientX, clientY) {
+  const b = canvas.getBoundingClientRect(), nx = (clientX - b.left) / b.width * 2 - 1, ny = 1 - (clientY - b.top) / b.height * 2;
+  const cp = Math.cos(cam.pitch), sp = Math.sin(cam.pitch), cy = Math.cos(cam.yaw), sy = Math.sin(cam.yaw);
+  const from = [cam.target[0] + cam.dist * cp * cy, cam.target[1] + cam.dist * cp * sy, cam.target[2] + cam.dist * sp];
+  const f = [-cp * cy, -cp * sy, -sp], r = [-sy, cy, 0], u = [r[1] * f[2], -r[0] * f[2], r[0] * f[1] - r[1] * f[0]];
+  const th = Math.tan(Math.PI / 8), tw = th * b.width / b.height;
+  const d = [f[0] + r[0] * nx * tw + u[0] * ny * th, f[1] + r[1] * nx * tw + u[1] * ny * th, f[2] + u[2] * ny * th];
+  if (d[2] > -0.03) return null;
+  const t = (cam.target[2] - from[2]) / d[2];
+  return [from[0] + d[0] * t, from[1] + d[1] * t];
+}
+let drag = null;
+canvas.addEventListener("contextmenu", e => e.preventDefault());
+canvas.addEventListener("pointerdown", e => { // left drag looks around (rotates and tilts); right drag (or shift) grabs the ground and moves the map
+  const pan = e.button !== 0 || e.shiftKey;
+  drag = { x: e.clientX, y: e.clientY, sx: e.clientX, sy: e.clientY, button: e.button, pan, grab: pan ? groundUnder(e.clientX, e.clientY) : null }; canvas.setPointerCapture(e.pointerId);
+  canvas.style.cursor = pan ? "grabbing" : "all-scroll";
+});
+canvas.addEventListener("pointerup", e => {
+  if (drag && drag.button === 0 && !drag.pan && Math.hypot(e.clientX - drag.sx, e.clientY - drag.sy) < 5) select(pickAt(e.clientX, e.clientY)); // a click, not a drag
+  drag = null; canvas.style.cursor = "";
+});
+canvas.addEventListener("pointermove", e => {
+  if (!drag) return;
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y; drag.x = e.clientX; drag.y = e.clientY;
+  if (drag.pan) { // keep the grabbed ground point under the cursor
+    const now = drag.grab && groundUnder(e.clientX, e.clientY);
+    if (now) {
+      cam.target[0] = Math.max(playRect[0], Math.min(playRect[2], cam.target[0] + drag.grab[0] - now[0]));
+      cam.target[1] = Math.max(playRect[1], Math.min(playRect[3], cam.target[1] + drag.grab[1] - now[1]));
+    } else pan(dx, dy);
+  } else { cam.yaw -= dx * 0.006; cam.pitch = Math.max(0.12, Math.min(Math.PI / 2 - 0.001, cam.pitch + dy * 0.006)); }
+});
+canvas.addEventListener("wheel", e => { // zoom towards the cursor
+  e.preventDefault();
+  const before = groundUnder(e.clientX, e.clientY);
+  cam.dist = Math.max(300, Math.min(40000, cam.dist * Math.exp(e.deltaY * 0.0012)));
+  const after = before && groundUnder(e.clientX, e.clientY);
+  if (after) { cam.target[0] += before[0] - after[0]; cam.target[1] += before[1] - after[1]; }
+}, { passive: false });
+const keys = new Set();
+addEventListener("keydown", e => { keys.add(e.key.toLowerCase()); if (e.key === "Escape") select(null); });
+addEventListener("keyup", e => keys.delete(e.key.toLowerCase()));
+document.getElementById("base").onclick = nextBase;
+document.getElementById("fog").onclick = e => { fogOn = !fogOn; e.target.textContent = "Fog of war: " + (fogOn ? "on" : "off"); };
+document.getElementById("over").onclick = overview;
+document.getElementById("top").onclick = () => { cam.pitch = Math.PI / 2 - 0.001; cam.yaw = -Math.PI / 2; };
+
+fetch("mapname").then(r => r.text()).then(n => { document.title = n; document.getElementById("mapname").textContent = n; });
+// The library reads every object-data file in the map and gives up on the whole map if one fails to parse.
+// Only doodads, destructables, units and items matter for drawing, so read those four and skip any that fail.
+{
+  const P = ModelViewer.parsers.w3x, proto = P.Map.prototype;
+  proto.readModifications = function () {
+    const out = {};
+    for (const [ext, Parser] of [["w3u", P.w3u.File], ["w3t", P.w3u.File], ["w3b", P.w3u.File], ["w3d", P.w3d.File]]) {
+      try { const f = this.archive.get("war3map." + ext), b = f && f.arrayBuffer(); if (b) { const m = new Parser(); m.load(b); out[ext] = m; } }
+      catch (e) { console.warn("skipped war3map." + ext + ":", e.message); }
+    }
+    return out;
+  };
+}
+viewer.on("loadedbasefiles", async () => {
+  status.textContent = "Loading map…";
+  try { const r = await fetch("clients" + ASK), list = await r.json(); if (!r.ok || !Array.isArray(list) || !list.length) throw new Error(list && list.error || "no clients"); const mine = c => c.mine;
+    WORLD.clients = list.filter(c => VIEW !== "mine" || mine(c)); // every client has a base; one with nothing running has an empty one
+    WORLD.signature = JSON.stringify(WORLD.clients.map(c => [c.name, c.active])); } // a client with nothing running has no base
+  catch (e) { console.warn("client list unavailable, showing the test world:", e); WORLD.failed = String(e.message || e); }
+  const buf = await (await fetch("map.w3x")).arrayBuffer();
+  viewer.loadMap(buf);
+  setupTerrainExtras();
+  overview();
+  viewer.whenAllLoaded(() => {
+    const m = viewer.map;
+    fixTreeSkins();
+    const extra = MAP_EXTRAS[document.getElementById("mapname").textContent];
+    if (extra) extra(m).then(() => { fogKey = ""; }).catch(e => console.warn("map extras failed:", e));
+    bases = m.units.filter(u => /startlocation/i.test((u.instance.model && u.instance.model.fetchUrl) || "")).map(u => [...u.instance.localLocation]);
+    nextBase();
+    fogExplored.fill(0); fogLevel.fill(0); fogData.fill(Math.round(255 * FOG_MIN)); fogKey = ""; // start unexplored, and re-apply fog now the models are loaded
+    status.textContent = `${m.mapSize[0] - 1} × ${m.mapSize[1] - 1} tiles · ${m.doodads.length} doodads · ${m.units.length} units & items`;
+  });
+});
+{ const sky = document.getElementById("snow"); for (let k = 0; FULL && k < 70; k++) { const f = document.createElement("i"), size = 2 + Math.random() * 4; f.style.left = Math.random() * 100 + "%"; f.style.width = f.style.height = size + "px"; f.style.opacity = 0.35 + Math.random() * 0.5; f.style.animationDuration = 7 + Math.random() * 9 + "s"; f.style.animationDelay = -Math.random() * 16 + "s"; sky.appendChild(f); } }
+(function frame() {
+  requestAnimationFrame(frame);
+  const s = 14; if (keys.has("w")) pan(0, s); if (keys.has("s")) pan(0, -s); if (keys.has("a")) pan(s, 0); if (keys.has("d")) pan(-s, 0);
+  applyCamera(); showSelection(); showNames();
+  { const now = performance.now(); const dt = Math.min(0.1, (now - (frame.last || now)) / 1000); updateWalkers(dt); updateRoamers(dt); frame.last = now; }
+  bindTerrainExtras();
+  viewer.updateAndRender(); renderPortrait();
+})();
+</script>
+</body>
+</html>

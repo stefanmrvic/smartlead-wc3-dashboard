@@ -1,0 +1,15 @@
+{
+  "name": "smartlead-wc3-dashboard",
+  "version": "1.0.0",
+  "description": "Smartlead clients and campaigns as bases on a Warcraft III map, in the browser",
+  "main": "server.mjs",
+  "scripts": {
+    "start": "node server.mjs"
+  },
+  "keywords": [],
+  "author": "",
+  "dependencies": {
+    "mdx-m3-viewer": "^5.12.0"
+  },
+  "private": true
+}

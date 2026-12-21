@@ -1,0 +1,14 @@
+{
+  "smartleadEnvFile": "~/path/to/.env",
+  "myClients": [
+    "Acme",
+    "Globex"
+  ],
+  "unattachedClients": [
+    {
+      "company": "Initech",
+      "contact": "Jane Doe",
+      "campaignsStartWith": "Initech"
+    }
+  ]
+}
