@@ -196,19 +196,19 @@ async function clients() {
   for (const c of list) for (const k of c.campaigns) stat(k.id).catch(() => {}); // the rest are fetched ahead, so a click answers at once
   return list;
 }
-// KPIs: each client's replies (out-of-office ones left out) or emails sent, this week or this month, against a target.
-const KPI = { period: "week", metric: "replies", target: 5, targets: {}, ...(CONFIG.kpi || {}) };
+// KPIs: each client's leads emailed, emails sent or replies (out-of-office ones left out), this week or this month, against a target.
+const KPI = { period: "week", metric: "leads", target: 500, targets: {}, ...(CONFIG.kpi || {}) };
 const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function periodStart() { const d = new Date(); if (KPI.period === "month") d.setDate(1); else d.setDate(d.getDate() - (d.getDay() + 6) % 7); return day(d); } // the 1st, or Monday
 const targetFor = c => { const own = Object.entries(KPI.targets || {}).find(([k]) => plain(c.company).includes(plain(k)) || plain(c.name).includes(plain(k))); return own ? +own[1] : +KPI.target; };
 let kpiCache = null;
 async function kpi(demo) {
   const from = periodStart(), base = { period: KPI.period, metric: KPI.metric, from };
-  if (demo) return { ...base, clients: DEMO.list.filter(c => c.active).map((c, i) => { const target = 5 + (i % 3) * 5, value = demo === "hit" ? target + 1 + i % 4 : Math.round(target * [1.4, 0.6, 1.1, 0.3, 1.8, 0.9, 1.0, 0.2, 1.2][i % 9]); return { name: c.name, value, target, hit: value >= target }; }) };
+  if (demo) return { ...base, clients: DEMO.list.filter(c => c.active).map((c, i) => { const target = 500 + (i % 3) * 250, value = demo === "hit" ? target + 1 + i % 4 : Math.round(target * [1.4, 0.6, 1.1, 0.3, 1.8, 0.9, 1.0, 0.2, 1.2][i % 9]); return { name: c.name, value, target, hit: value >= target }; }) };
   if (kpiCache && kpiCache.from === from && Date.now() - kpiCache.at < 10 * 60 * 1000) return kpiCache.result;
   const list = (await clients()).filter(c => c.active), to = day(new Date());
   const result = { ...base, clients: await Promise.all(list.map(async c => {
-    const parts = await Promise.all(c.campaigns.map(k => smartlead(`/campaigns/${k.id}/analytics-by-date?start_date=${from}&end_date=${to}`).then(a => KPI.metric === "sent" ? +a.sent_count || 0 : +(a.non_ooo_reply_count ?? a.reply_count) || 0, () => 0)));
+    const parts = await Promise.all(c.campaigns.map(k => smartlead(`/campaigns/${k.id}/analytics-by-date?start_date=${from}&end_date=${to}`).then(a => KPI.metric === "leads" ? +a.unique_sent_count || 0 : KPI.metric === "sent" ? +a.sent_count || 0 : +(a.non_ooo_reply_count ?? a.reply_count) || 0, () => 0)));
     const value = parts.reduce((n, v) => n + v, 0), target = targetFor(c); return { name: c.name, value, target, hit: value >= target };
   })) };
   kpiCache = { at: Date.now(), from, result }; return result;

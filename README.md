@@ -82,9 +82,9 @@ Optionally copy `config.example.json` to `config.json` to set:
 | `unattachedClients` | Clients whose campaigns are not attached to a Smartlead client account, recognised by how their campaign names start |
 | `smartleadEnvFile` | Another `.env` file to read the key from |
 | `kpi.period` | `week` (from Monday) or `month` (from the 1st) |
-| `kpi.metric` | `replies` (out-of-office replies left out) or `sent` |
-| `kpi.target` | The target every client must reach; default 5 |
-| `kpi.targets` | Per-client targets by name, e.g. `{ "Acme": 10 }` |
+| `kpi.metric` | `leads` (leads emailed, the default), `sent` (every email, follow-ups included) or `replies` (out-of-office replies left out) |
+| `kpi.target` | The target every client must reach; default 500 |
+| `kpi.targets` | Per-client targets by name, e.g. `{ "Acme": 1000 }` |
 
 ## Controls
 

@@ -13,10 +13,10 @@
   ],
   "kpi": {
     "period": "week",
-    "metric": "replies",
-    "target": 5,
+    "metric": "leads",
+    "target": 500,
     "targets": {
-      "Acme": 10
+      "Acme": 1000
     }
   }
 }

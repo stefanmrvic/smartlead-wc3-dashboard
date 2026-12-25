@@ -972,9 +972,9 @@ async function placeLichKing(m) {
 async function checkKpis() {
   try {
     const k = await (await fetch("kpi" + ASK)).json(); if (!k.clients) return;
-    const shown = k.clients.filter(c => WORLD.sites.some(q => q.client === c.name && q.n)), hit = shown.filter(c => c.hit), unit = k.metric === "sent" ? "emails sent" : "replies", span = "this " + k.period;
+    const shown = k.clients.filter(c => WORLD.sites.some(q => q.client === c.name && q.n)), hit = shown.filter(c => c.hit), unit = k.metric === "leads" ? "leads emailed" : k.metric === "sent" ? "emails sent" : "replies", span = "this " + k.period;
     for (const o of selectables) { const c = o.client && shown.find(c => c.name === o.client); if (!c) continue;
-      o.kpi = `${c.value} / ${c.target} ${unit} ${span}${c.hit ? " ★" : ""}`;
+      o.kpi = `${c.value.toLocaleString("en-GB")} / ${c.target.toLocaleString("en-GB")} ${unit} ${span}${c.hit ? " ★" : ""}`;
       if (o.banner) { o.label = (c.hit ? "★ " : "") + o.title; if (o.plate) o.plate.textContent = o.label; } }
     const all = shown.length > 0 && hit.length === shown.length;
     document.getElementById("kpi").innerHTML = shown.length ? `KPIs ${span}: <b style="color:${all ? "#ffd24a" : "#fff"}">${hit.length} of ${shown.length}</b> clients on target${all ? " ★" : ""}<br>` : "";
