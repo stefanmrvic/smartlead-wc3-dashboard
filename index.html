@@ -63,7 +63,7 @@
 </head>
 <body>
 <canvas id="c"></canvas>
-<div id="hud"><b id="mapname" hidden>Map</b><select id="view" aria-label="Which clients to show"><option value="all">All clients</option><option value="mine">My clients</option></select><br><span id="status">Loading game data…</span><br><span>Click: select · drag: look around · right-drag / WASD: move · wheel: zoom</span></div>
+<div id="hud"><b id="mapname" hidden>Map</b><select id="view" aria-label="Which clients to show"><option value="all">All clients</option><option value="mine">My clients</option></select><br><span id="status">Loading game data…</span><br><span id="kpi"></span><span>Click: select · drag: look around · right-drag / WASD: move · wheel: zoom</span></div>
 <div id="bar"><button id="fog">Fog of war: on</button><button id="lich" hidden>Awaken the Lich King</button><button id="base">Next base</button><button id="over">Overview</button><button id="top">Top-down</button></div>
 <div id="snow"></div><div id="names"></div><div id="ring"></div>
 <div id="console"></div><div id="tip"></div>
@@ -341,9 +341,9 @@ function removeFromMap(list, test) { // hide matching map objects and take them 
 /* ---- a generated world: the glacier is kept, and everything around it is rebuilt as open ground carrying one raised
    platform per base, each sized for the number of buildings that base has ---- */
 // Which clients are shown: all of them, or only mine. The choice is kept, and changing it rebuilds the world.
-const DEMO = new URLSearchParams(location.search).has("demo"), ASK = DEMO ? "?demo=1" : ""; // demo: made-up clients and numbers from the server
+const DEMO = new URLSearchParams(location.search).has("demo"), ASK = DEMO ? "?demo=" + (new URLSearchParams(location.search).get("demo") || 1) : ""; // demo: made-up clients and numbers from the server
 const VIEW = new URLSearchParams(location.search).get("view") || localStorage.getItem("view") || "all";
-{ const pick = document.getElementById("view"); pick.value = VIEW === "mine" ? "mine" : "all"; pick.onchange = () => { localStorage.setItem("view", pick.value); location.href = location.pathname + "?view=" + pick.value + (DEMO ? "&demo=1" : ""); }; }
+{ const pick = document.getElementById("view"); pick.value = VIEW === "mine" ? "mine" : "all"; pick.onchange = () => { localStorage.setItem("view", pick.value); location.href = location.pathname + "?view=" + pick.value + ASK.replace("?", "&"); }; }
 setInterval(async () => { // the world follows Smartlead: when a campaign starts or stops, it is rebuilt
   try { const list = await (await fetch("clients" + ASK)).json(); if (!Array.isArray(list) || !WORLD.signature) return;
     const mine = c => c.mine;
@@ -661,7 +661,8 @@ function select(o) {
 }
 function drawConsole(o, key) {
   const panel = document.getElementById("console"), d = [...(o ? INFO[key] || [key, "", 0, 0, null, null, ""] : ["", "", 0, 0, null, null, ""])], P = PANEL[key] || { card: [] };
-  if (o && o.title) { d[0] = o.title; if (o.state) d[1] = o.state; } // a client's flag and hero carry the client's name
+  if (o && o.title) { d[0] = o.title; if (o.state) d[1] = o.state; }
+  if (o && o.kpi && !o.campaign) d[1] = (o.banner ? d[1] + " · " : "") + o.kpi; // a client's flag and hero carry the client's name
   const race = o ? RACE[o.team] || "Human" : "Undead", building = d[1] === B, isHero = /^Level/.test(d[1]);
   const el = (tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; return e; };
   const iconEl = (name, cls) => { const s = el("div", "slot " + cls), i = el("img"); i.alt = ""; pictureInto(i, CMD + name + ".blp"); s.appendChild(i); return s; };
@@ -967,6 +968,21 @@ async function placeLichKing(m) {
     const b = document.getElementById("lich"); b.hidden = false; b.onclick = toggleLichKing;
   } catch (e) { console.warn("Lich King awakening unavailable:", e); }
 }
+// KPIs: every client's progress against its target for the week or month. When all of them are on target, the Lich King is awakened, once per period.
+async function checkKpis() {
+  try {
+    const k = await (await fetch("kpi" + ASK)).json(); if (!k.clients) return;
+    const shown = k.clients.filter(c => WORLD.sites.some(q => q.client === c.name && q.n)), hit = shown.filter(c => c.hit), unit = k.metric === "sent" ? "emails sent" : "replies", span = "this " + k.period;
+    for (const o of selectables) { const c = o.client && shown.find(c => c.name === o.client); if (!c) continue;
+      o.kpi = `${c.value} / ${c.target} ${unit} ${span}${c.hit ? " ★" : ""}`;
+      if (o.banner) { o.label = (c.hit ? "★ " : "") + o.title; if (o.plate) o.plate.textContent = o.label; } }
+    const all = shown.length > 0 && hit.length === shown.length;
+    document.getElementById("kpi").innerHTML = shown.length ? `KPIs ${span}: <b style="color:${all ? "#ffd24a" : "#fff"}">${hit.length} of ${shown.length}</b> clients on target${all ? " ★" : ""}<br>` : "";
+    const key = `awakened:${VIEW}:${DEMO ? "demo" : "live"}:${k.period}:${k.from}`;
+    if (all && lich && !lich.awake && (DEMO || !localStorage.getItem(key))) { localStorage.setItem(key, "1"); toggleLichKing(); }
+  } catch (e) {}
+}
+setInterval(checkKpis, 5 * 60 * 1000);
 function toggleLichKing() {
   const L = lich; if (!L) return;
   const spawn = (model, pos, scale, seq, loop, lit) => { // lit: an effect that glows through the fog
@@ -997,7 +1013,7 @@ function toggleLichKing() {
   later(MELT_AT, () => {
     // 3. ...until it gives way and he breaks out, sword low.
     later(MELT, () => {
-      block.hide();
+      drop(L.parts.find(e => e.instance === block)); // gone for good: merely hiding it let the fog pass show it again
       if (M.shatter) spawn(M.shatter, feet, 1.15, seq(M.shatter, "death large"), false, true);
       spawn(M.nova, feet, 1.7, 0, false, true);
       const king = spawn(M.figure, [feet[0], feet[1], feet[2] - L.hand.footZ * L.hand.scale], L.hand.scale, seq(M.figure, "stand ready"), true); L.king = king; fogKey = "";
@@ -1041,9 +1057,7 @@ function toggleLichKing() {
   });
   // 5. ...and as it comes up the blue energy starts: a column around him that keeps channelling into the blade.
   later(FREE + 1200, () => {
-    const col = spawn(M.column, feet, 0.75, seq(M.column, "birth"), false, "keep");
-    spawn(M.surge, feet, 0.6, 0, false, true);
-    later(880, () => { col.setSequence(seq(M.column, "stand")); col.setSequenceLoopMode(2); });
+    spawn(M.surge, feet, 0.6, 0, false, true); // a swirl at his feet only: nothing that reads as ice stays around him
   });
   later(FREE + 1400, () => { // ...and a beam of blue energy leaves the blade along the blade's own line, up into the sky
     const B = L.hand.blade, now = B ? bladeAt(L.king, B, L.pose.sequence, L.pose.frame) : null;
@@ -1073,7 +1087,6 @@ function toggleLichKing() {
     }
   });
   later(FREE + 3600, () => { // he keeps Frostmourne raised for as long as he channels
-    spawn(M.aura, [feet[0], feet[1], feet[2] + 60], 1.5, seq(M.aura, "stand"), true, true);
     const pulse = () => { spawn(M.surge, feet, 0.6, 0, false, true); later(2600, pulse); };
     later(600, pulse);
   });
@@ -1152,6 +1165,7 @@ const MAP_EXTRAS = {
       const kind = placed++ % 5; addRoamer(kind < 3 ? "Units\\Critters\\Penguin\\Penguin.mdx" : kind === 3 ? "Units\\Critters\\Seal\\Seal.mdx" : "Units\\Critters\\SnowOwl\\SnowOwl.mdx", [x, y], { speed: kind === 4 ? 150 : 70, lift: kind === 4 ? 220 : 0, next: wander, rest: () => 1 + Math.random() * 5 });
     }
     bases = BASES.map(b => [b.centre[0], b.centre[1], groundZ(b.centre[0], b.centre[1])]); baseIndex = -1; overview();
+    if (WORLD.clients) setTimeout(checkKpis, 4000); // once the bases and their name plates are up
     document.getElementById("status").textContent = WORLD.clients ? `${BASES.length} client${BASES.length === 1 ? "" : "s"} · ${BASES.reduce((n, b) => n + b.slots.length, 0)} active campaigns` : `Test world (${WORLD.failed || "no client data"}) · ${BASES.length} bases`;
   },
 };

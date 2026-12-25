@@ -156,7 +156,7 @@ function smartlead(p) { // one request to Smartlead, a few at a time so its rate
         if (!key) key = ((fs.readFileSync(KEY_FILE, "utf8").match(/^SMARTLEAD_API_KEY=(.*)$/m) || [])[1] || "").trim().replace(/^["']|["']$/g, "");
         if (!key) throw new Error("no Smartlead API key found");
         for (let attempt = 0; ; attempt++) {
-          const r = await fetch("https://server.smartlead.ai/api/v1" + p + "?api_key=" + encodeURIComponent(key));
+          const r = await fetch("https://server.smartlead.ai/api/v1" + p + (p.includes("?") ? "&" : "?") + "api_key=" + encodeURIComponent(key));
           if (r.status === 429 && attempt < 4) { await new Promise(w => setTimeout(w, 1500 * (attempt + 1))); continue; }
           if (!r.ok) throw new Error("Smartlead answered " + r.status + " for " + p);
           resolve(await r.json()); break;
@@ -196,6 +196,23 @@ async function clients() {
   for (const c of list) for (const k of c.campaigns) stat(k.id).catch(() => {}); // the rest are fetched ahead, so a click answers at once
   return list;
 }
+// KPIs: each client's replies (out-of-office ones left out) or emails sent, this week or this month, against a target.
+const KPI = { period: "week", metric: "replies", target: 5, targets: {}, ...(CONFIG.kpi || {}) };
+const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+function periodStart() { const d = new Date(); if (KPI.period === "month") d.setDate(1); else d.setDate(d.getDate() - (d.getDay() + 6) % 7); return day(d); } // the 1st, or Monday
+const targetFor = c => { const own = Object.entries(KPI.targets || {}).find(([k]) => plain(c.company).includes(plain(k)) || plain(c.name).includes(plain(k))); return own ? +own[1] : +KPI.target; };
+let kpiCache = null;
+async function kpi(demo) {
+  const from = periodStart(), base = { period: KPI.period, metric: KPI.metric, from };
+  if (demo) return { ...base, clients: DEMO.list.filter(c => c.active).map((c, i) => { const target = 5 + (i % 3) * 5, value = demo === "hit" ? target + 1 + i % 4 : Math.round(target * [1.4, 0.6, 1.1, 0.3, 1.8, 0.9, 1.0, 0.2, 1.2][i % 9]); return { name: c.name, value, target, hit: value >= target }; }) };
+  if (kpiCache && kpiCache.from === from && Date.now() - kpiCache.at < 10 * 60 * 1000) return kpiCache.result;
+  const list = (await clients()).filter(c => c.active), to = day(new Date());
+  const result = { ...base, clients: await Promise.all(list.map(async c => {
+    const parts = await Promise.all(c.campaigns.map(k => smartlead(`/campaigns/${k.id}/analytics-by-date?start_date=${from}&end_date=${to}`).then(a => KPI.metric === "sent" ? +a.sent_count || 0 : +(a.non_ooo_reply_count ?? a.reply_count) || 0, () => 0)));
+    const value = parts.reduce((n, v) => n + v, 0), target = targetFor(c); return { name: c.name, value, target, hit: value >= target };
+  })) };
+  kpiCache = { at: Date.now(), from, result }; return result;
+}
 async function stats(query) {
   if (query.get("demo")) { if (query.get("id")) return DEMO.numbers.get(+query.get("id")); const c = DEMO.list.find(c => c.name === query.get("client")); return { ...total(c.campaigns.map(k => DEMO.numbers.get(k.id))), campaigns: c.campaigns.length }; }
   if (query.get("id")) return stat(+query.get("id"));
@@ -209,6 +226,8 @@ http.createServer((req, res) => {
   if (url === "/map.w3x") return send(res, MAP);
   if (url === "/mapname") return res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" }).end(path.basename(MAP, path.extname(MAP)));
   if (url === "/stats") return stats(new URL(req.url, "http://x").searchParams).then(v => res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify(v)),
+    e => res.writeHead(502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: String(e.message || e) })));
+  if (url === "/kpi") return kpi(new URL(req.url, "http://x").searchParams.get("demo")).then(v => res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify(v)),
     e => res.writeHead(502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: String(e.message || e) })));
   if (url === "/clients") return (new URL(req.url, "http://x").searchParams.get("demo") ? Promise.resolve(DEMO.list) : clients()).then(list => res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify(list)),
     e => res.writeHead(502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: String(e.message || e) })));

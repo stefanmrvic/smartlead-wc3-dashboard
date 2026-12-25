@@ -27,7 +27,10 @@ In the middle, the Lich King waits frozen in a block of ice in front of the thro
 
 ## Awakening the Lich King
 
-The awakening is the celebration: the moment to play when your clients hit their weekly or monthly KPIs.
+The awakening is the celebration. The viewer tracks every client's KPI for the week or month, and **when all clients in view are on target, the Lich King is awakened automatically** (once per period).
+
+- The top-left box shows progress, for example *KPIs this week: 5 of 9 clients on target*
+- A client on target gets a ★ on its flag; click the flag or hero to see its number against its target
 
 **1. Every hero channels a beam into the ice.** Each client's hero turns to the throne, levels their weapon and fires a beam in their own colour.
 
@@ -37,7 +40,7 @@ The awakening is the celebration: the moment to play when your clients hit their
 
 <p align="center"><img src="docs/awaken-lich-king.jpg" alt="The freed Lich King holding his sword up, a beam rising from it into the sky" width="900"></p>
 
-> **Status:** for now the awakening is started by hand with the **Awaken the Lich King** button in the top bar (press it again to refreeze him). Starting it automatically when KPI targets are met is the planned next step and is not built yet.
+There is also a manual **Awaken the Lich King** button in the top bar for testing; press it again to refreeze him. To see the automatic awakening with demo data, open the page with `?demo=hit`.
 
 ## Features
 
@@ -45,6 +48,7 @@ The awakening is the celebration: the moment to play when your clients hit their
 - The four largest clients take the map's own platforms beside the glacier; the rest are placed around them
 - Platforms are cut into the original map, so its forests, walls and snow stay as they are
 - Fog of war that lifts where the camera looks, original Warcraft III selection panel with portrait
+- Weekly or monthly KPI tracking per client, with an automatic awakening when everyone is on target
 - Rechecks Smartlead every five minutes and rebuilds when a campaign starts or stops
 - The API key is read by the local server only and never reaches the browser
 
@@ -77,6 +81,10 @@ Optionally copy `config.example.json` to `config.json` to set:
 | `myClients` | Names shown under **My clients** (matched against company or account name) |
 | `unattachedClients` | Clients whose campaigns are not attached to a Smartlead client account, recognised by how their campaign names start |
 | `smartleadEnvFile` | Another `.env` file to read the key from |
+| `kpi.period` | `week` (from Monday) or `month` (from the 1st) |
+| `kpi.metric` | `replies` (out-of-office replies left out) or `sent` |
+| `kpi.target` | The target every client must reach; default 5 |
+| `kpi.targets` | Per-client targets by name, e.g. `{ "Acme": 10 }` |
 
 ## Controls
 

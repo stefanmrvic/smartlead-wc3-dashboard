@@ -10,5 +10,13 @@
       "contact": "Jane Doe",
       "campaignsStartWith": "Initech"
     }
-  ]
+  ],
+  "kpi": {
+    "period": "week",
+    "metric": "replies",
+    "target": 5,
+    "targets": {
+      "Acme": 10
+    }
+  }
 }
