@@ -200,18 +200,27 @@ async function clients() {
 const KPI = { period: "week", metric: "leads", target: 500, targets: {}, ...(CONFIG.kpi || {}) };
 const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function periodStart() { const d = new Date(); if (KPI.period === "month") d.setDate(1); else d.setDate(d.getDate() - (d.getDay() + 6) % 7); return day(d); } // the 1st, or Monday
-const targetFor = c => { const own = Object.entries(KPI.targets || {}).find(([k]) => plain(c.company).includes(plain(k)) || plain(c.name).includes(plain(k))); return own ? +own[1] : +KPI.target; };
+const targetFor = c => { if (KPI.targets && c.name in KPI.targets) return +KPI.targets[c.name] || 0; const own = Object.entries(KPI.targets || {}).find(([k]) => plain(c.company).includes(plain(k)) || plain(c.name).includes(plain(k))); return own ? +own[1] : +KPI.target; };
 let kpiCache = null;
 async function kpi(demo) {
-  const from = periodStart(), base = { period: KPI.period, metric: KPI.metric, from };
+  const from = periodStart(), base = { period: KPI.period, metric: KPI.metric, from, configured: !!demo || !!KPI.configured };
   if (demo) return { ...base, clients: DEMO.list.filter(c => c.active).map((c, i) => { const target = 500 + (i % 3) * 250, value = demo === "hit" ? target + 1 + i % 4 : Math.round(target * [1.4, 0.6, 1.1, 0.3, 1.8, 0.9, 1.0, 0.2, 1.2][i % 9]); return { name: c.name, value, target, hit: value >= target }; }) };
   if (kpiCache && kpiCache.from === from && Date.now() - kpiCache.at < 10 * 60 * 1000) return kpiCache.result;
   const list = (await clients()).filter(c => c.active), to = day(new Date());
   const result = { ...base, clients: await Promise.all(list.map(async c => {
     const parts = await Promise.all(c.campaigns.map(k => smartlead(`/campaigns/${k.id}/analytics-by-date?start_date=${from}&end_date=${to}`).then(a => KPI.metric === "leads" ? +a.unique_sent_count || 0 : KPI.metric === "sent" ? +a.sent_count || 0 : +(a.non_ooo_reply_count ?? a.reply_count) || 0, () => 0)));
-    const value = parts.reduce((n, v) => n + v, 0), target = targetFor(c); return { name: c.name, value, target, hit: value >= target };
+    const value = parts.reduce((n, v) => n + v, 0), target = targetFor(c); return { name: c.name, value, target, hit: target > 0 && value >= target }; // a target of 0 means the client has no KPI
   })) };
   kpiCache = { at: Date.now(), from, result }; return result;
+}
+// The targets are set in the page on first use and kept in config.json.
+function saveKpi(body) {
+  const period = body.period === "month" ? "month" : "week", metric = ["leads", "sent", "replies"].includes(body.metric) ? body.metric : "leads", targets = {};
+  for (const [name, n] of Object.entries(body.targets || {})) if (typeof name === "string" && name.length < 200 && Number.isFinite(+n) && +n >= 0) targets[name] = Math.round(+n);
+  Object.assign(KPI, { period, metric, targets, configured: true }); kpiCache = null;
+  let file = {}; try { file = JSON.parse(fs.readFileSync(path.join(HERE, "config.json"), "utf8")); } catch (e) {}
+  file.kpi = { period, metric, target: KPI.target, targets, configured: true }; fs.writeFileSync(path.join(HERE, "config.json"), JSON.stringify(file, null, 2));
+  return { ok: true };
 }
 async function stats(query) {
   if (query.get("demo")) { if (query.get("id")) return DEMO.numbers.get(+query.get("id")); const c = DEMO.list.find(c => c.name === query.get("client")); return { ...total(c.campaigns.map(k => DEMO.numbers.get(k.id))), campaigns: c.campaigns.length }; }
@@ -227,6 +236,12 @@ http.createServer((req, res) => {
   if (url === "/mapname") return res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" }).end(path.basename(MAP, path.extname(MAP)));
   if (url === "/stats") return stats(new URL(req.url, "http://x").searchParams).then(v => res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify(v)),
     e => res.writeHead(502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: String(e.message || e) })));
+  if (url === "/kpi-config" && req.method === "POST") { // only the page itself may change the targets
+    if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin || "") || !/json/.test(req.headers["content-type"] || "")) return res.writeHead(403).end();
+    let text = ""; req.on("data", d => { text += d; if (text.length > 1e5) req.destroy(); });
+    return req.on("end", () => { try { res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(saveKpi(JSON.parse(text)))); } catch (e) { res.writeHead(400).end(); } });
+  }
+  if (url === "/kpi-config") return res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify({ period: KPI.period, metric: KPI.metric, target: +KPI.target, targets: KPI.targets || {}, configured: !!KPI.configured }));
   if (url === "/kpi") return kpi(new URL(req.url, "http://x").searchParams.get("demo")).then(v => res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify(v)),
     e => res.writeHead(502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: String(e.message || e) })));
   if (url === "/clients") return (new URL(req.url, "http://x").searchParams.get("demo") ? Promise.resolve(DEMO.list) : clients()).then(list => res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify(list)),

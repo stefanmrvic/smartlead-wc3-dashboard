@@ -42,6 +42,14 @@
   #snow { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
   #snow i { position: absolute; top: -10px; width: 4px; height: 4px; border-radius: 50%; background: #fff; opacity: .7; filter: blur(.5px); animation: snowfall linear infinite; }
   @keyframes snowfall { to { transform: translate(60px, 105vh); } }
+  #setup { position: fixed; inset: 0; z-index: 20; display: grid; place-items: center; background: rgba(0, 0, 0, .6); } #setup[hidden] { display: none; }
+  #setup form { width: min(92vw, 520px); max-height: 86vh; display: flex; flex-direction: column; gap: 10px; padding: 20px 22px; border-radius: 12px; background: #10141c; border: 1px solid rgba(255, 255, 255, .18); color: #e8ecf2; font: 14px system-ui, sans-serif; }
+  #setup h2 { margin: 0; font-size: 18px; color: #ffd24a; } #setup p { margin: 0; color: #aab3c0; line-height: 1.4; }
+  #setup .pick { display: flex; gap: 14px; } #setup select, #setup input { font: inherit; color: #fff; background: #1b2230; border: 1px solid rgba(255, 255, 255, .22); border-radius: 6px; padding: 5px 7px; }
+  #setup .rows { overflow: auto; display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; align-items: center; padding-right: 4px; }
+  #setup .rows small { display: block; color: #8b95a5; } #setup .rows input { width: 110px; text-align: right; }
+  #setup .ends { display: flex; justify-content: flex-end; gap: 8px; } #setup button { font: inherit; padding: 7px 14px; border-radius: 7px; border: 1px solid rgba(255, 255, 255, .25); background: #1b2230; color: #fff; cursor: pointer; }
+  #setup button[type=submit] { background: #ffd24a; color: #111; border-color: #ffd24a; font-weight: 600; }
   #names { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
   .nameplate { position: absolute; left: 0; top: 0; display: none; font-family: "Palatino Linotype", Palatino, "Book Antiqua", Georgia, serif; font-weight: bold; letter-spacing: .06em; white-space: nowrap; color: #fff;
     text-shadow: 0 0 2px #000, 0 1px 2px #000, 0 0 8px var(--c), 0 0 16px var(--c); animation: nameglow 2.6s ease-in-out infinite; }
@@ -64,7 +72,15 @@
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><b id="mapname" hidden>Map</b><select id="view" aria-label="Which clients to show"><option value="all">All clients</option><option value="mine">My clients</option></select><br><span id="status">Loading game data…</span><br><span id="kpi"></span><span>Click: select · drag: look around · right-drag / WASD: move · wheel: zoom</span></div>
-<div id="bar"><button id="fog">Fog of war: on</button><button id="lich" hidden>Awaken the Lich King</button><button id="base">Next base</button><button id="over">Overview</button><button id="top">Top-down</button></div>
+<div id="bar"><button id="fog">Fog of war: on</button><button id="targets" hidden>KPI targets</button><button id="lich" hidden>Awaken the Lich King</button><button id="base">Next base</button><button id="over">Overview</button><button id="top">Top-down</button></div>
+<div id="setup" hidden><form>
+  <h2>Set your KPI targets</h2>
+  <p>When every client reaches its target, the Lich King is awakened. Give each client its own target, or 0 to leave a client out.</p>
+  <div class="pick"><label>Count <select name="metric"><option value="leads">leads emailed</option><option value="sent">emails sent</option><option value="replies">replies</option></select></label>
+    <label>per <select name="period"><option value="week">week</option><option value="month">month</option></select></label></div>
+  <div class="rows"></div>
+  <div class="ends"><button type="button" class="later">Later</button><button type="submit">Save targets</button></div>
+</form></div>
 <div id="snow"></div><div id="names"></div><div id="ring"></div>
 <div id="console"></div><div id="tip"></div>
 <script src="viewer.min.js"></script>
@@ -972,7 +988,8 @@ async function placeLichKing(m) {
 async function checkKpis() {
   try {
     const k = await (await fetch("kpi" + ASK)).json(); if (!k.clients) return;
-    const shown = k.clients.filter(c => WORLD.sites.some(q => q.client === c.name && q.n)), hit = shown.filter(c => c.hit), unit = k.metric === "leads" ? "leads emailed" : k.metric === "sent" ? "emails sent" : "replies", span = "this " + k.period;
+    if (!k.configured) { document.getElementById("kpi").innerHTML = "KPI targets not set yet<br>"; return; } // nothing is judged, and nothing awakens, before the targets are chosen
+    const shown = k.clients.filter(c => c.target > 0 && WORLD.sites.some(q => q.client === c.name && q.n)), hit = shown.filter(c => c.hit), unit = k.metric === "leads" ? "leads emailed" : k.metric === "sent" ? "emails sent" : "replies", span = "this " + k.period;
     for (const o of selectables) { const c = o.client && shown.find(c => c.name === o.client); if (!c) continue;
       o.kpi = `${c.value.toLocaleString("en-GB")} / ${c.target.toLocaleString("en-GB")} ${unit} ${span}${c.hit ? " ★" : ""}`;
       if (o.banner) { o.label = (c.hit ? "★ " : "") + o.title; if (o.plate) o.plate.textContent = o.label; } }
@@ -983,6 +1000,26 @@ async function checkKpis() {
   } catch (e) {}
 }
 setInterval(checkKpis, 5 * 60 * 1000);
+// First use: every workspace has its own clients, so each client's target is asked for once, and can be changed from the top bar afterwards.
+async function openTargets(first) {
+  const box = document.getElementById("setup"), form = box.querySelector("form"), rows = box.querySelector(".rows");
+  const cfg = await (await fetch("kpi-config")).json(), list = (await (await fetch("clients")).json()).slice().sort((a, b) => b.active - a.active);
+  if (first && cfg.configured) return;
+  form.metric.value = cfg.metric; form.period.value = cfg.period; rows.innerHTML = "";
+  for (const c of list) {
+    const name = document.createElement("div"), input = document.createElement("input");
+    name.textContent = c.company || c.name; const sub = document.createElement("small"); sub.textContent = `${c.company ? c.name + " · " : ""}${c.active} active campaign${c.active === 1 ? "" : "s"}`; sub.dataset.client = c.name; name.appendChild(sub);
+    input.type = "number"; input.min = 0; input.step = 1; input.dataset.client = c.name; input.value = c.name in cfg.targets ? cfg.targets[c.name] : c.active ? cfg.target : 0; input.setAttribute("aria-label", "Target for " + (c.company || c.name));
+    rows.append(name, input);
+  }
+  box.hidden = false;
+  fetch("kpi").then(r => r.json()).then(k => { for (const c of k.clients || []) { const sub = [...rows.querySelectorAll("small")].find(e => e.dataset.client === c.name); if (sub) sub.textContent += ` · ${c.value.toLocaleString("en-GB")} so far this ${k.period}`; } }).catch(() => {}); // what each client is doing now, as a guide
+  box.querySelector(".later").onclick = () => { box.hidden = true; };
+  form.onsubmit = async e => { e.preventDefault(); const targets = {}; for (const i of rows.querySelectorAll("input")) targets[i.dataset.client] = Math.max(0, Math.round(+i.value || 0));
+    const r = await fetch("kpi-config", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ metric: form.metric.value, period: form.period.value, targets }) });
+    if (r.ok) { box.hidden = true; document.getElementById("kpi").textContent = "Checking KPIs…"; checkKpis(); } };
+}
+if (!DEMO) { const b = document.getElementById("targets"); b.hidden = false; b.onclick = () => openTargets(false); }
 function toggleLichKing() {
   const L = lich; if (!L) return;
   const spawn = (model, pos, scale, seq, loop, lit) => { // lit: an effect that glows through the fog
@@ -1165,6 +1202,7 @@ const MAP_EXTRAS = {
       const kind = placed++ % 5; addRoamer(kind < 3 ? "Units\\Critters\\Penguin\\Penguin.mdx" : kind === 3 ? "Units\\Critters\\Seal\\Seal.mdx" : "Units\\Critters\\SnowOwl\\SnowOwl.mdx", [x, y], { speed: kind === 4 ? 150 : 70, lift: kind === 4 ? 220 : 0, next: wander, rest: () => 1 + Math.random() * 5 });
     }
     bases = BASES.map(b => [b.centre[0], b.centre[1], groundZ(b.centre[0], b.centre[1])]); baseIndex = -1; overview();
+    if (WORLD.clients && !DEMO) openTargets(true);
     if (WORLD.clients) setTimeout(checkKpis, 4000); // once the bases and their name plates are up
     document.getElementById("status").textContent = WORLD.clients ? `${BASES.length} client${BASES.length === 1 ? "" : "s"} · ${BASES.reduce((n, b) => n + b.slots.length, 0)} active campaigns` : `Test world (${WORLD.failed || "no client data"}) · ${BASES.length} bases`;
   },

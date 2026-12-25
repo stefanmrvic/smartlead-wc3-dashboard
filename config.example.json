@@ -14,9 +14,6 @@
   "kpi": {
     "period": "week",
     "metric": "leads",
-    "target": 500,
-    "targets": {
-      "Acme": 1000
-    }
+    "target": 500
   }
 }

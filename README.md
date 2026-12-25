@@ -29,6 +29,8 @@ In the middle, the Lich King waits frozen in a block of ice in front of the thro
 
 The awakening is the celebration. The viewer tracks every client's KPI for the week or month, and **when all clients in view are on target, the Lich King is awakened automatically** (once per period).
 
+- **Targets are yours to set.** The first time you open the viewer with your own account it lists your clients and asks for each one's target: leads emailed, emails sent or replies, per week or per month. Enter 0 to leave a client out. **KPI targets** in the top bar reopens it
+- Nothing is judged, and nothing awakens, until the targets are saved
 - The top-left box shows progress, for example *KPIs this week: 5 of 9 clients on target*
 - A client on target gets a ★ on its flag; click the flag or hero to see its number against its target
 
@@ -81,10 +83,7 @@ Optionally copy `config.example.json` to `config.json` to set:
 | `myClients` | Names shown under **My clients** (matched against company or account name) |
 | `unattachedClients` | Clients whose campaigns are not attached to a Smartlead client account, recognised by how their campaign names start |
 | `smartleadEnvFile` | Another `.env` file to read the key from |
-| `kpi.period` | `week` (from Monday) or `month` (from the 1st) |
-| `kpi.metric` | `leads` (leads emailed, the default), `sent` (every email, follow-ups included) or `replies` (out-of-office replies left out) |
-| `kpi.target` | The target every client must reach; default 500 |
-| `kpi.targets` | Per-client targets by name, e.g. `{ "Acme": 1000 }` |
+| `kpi` | Written by the **KPI targets** screen; you don't need to edit it by hand |
 
 ## Controls
 
