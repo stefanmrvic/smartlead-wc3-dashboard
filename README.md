@@ -23,7 +23,21 @@ Click any building to see that campaign's **positive replies, emails sent, leads
 
 <p align="center"><img src="docs/frozen-throne.jpg" alt="The Lich King frozen in front of the throne" width="900"></p>
 
-In the middle, the Lich King waits in his block of ice. **Awaken the Lich King** makes every hero fire a beam at it until he breaks out.
+In the middle, the Lich King waits frozen in a block of ice in front of the throne.
+
+## Awakening the Lich King
+
+The awakening is the celebration: the moment to play when your clients hit their weekly or monthly KPIs.
+
+**1. Every hero channels a beam into the ice.** Each client's hero turns to the throne, levels their weapon and fires a beam in their own colour.
+
+<p align="center"><img src="docs/awaken-beams.jpg" alt="Every client's hero firing a coloured beam at the frozen Lich King" width="900"></p>
+
+**2. The Lich King breaks free.** The ice shatters, he lifts Frostmourne above his head, and a beam of blue energy rises from the blade into the sky.
+
+<p align="center"><img src="docs/awaken-lich-king.jpg" alt="The freed Lich King holding his sword up, a beam rising from it into the sky" width="900"></p>
+
+> **Status:** for now the awakening is started by hand with the **Awaken the Lich King** button in the top bar (press it again to refreeze him). Starting it automatically when KPI targets are met is the planned next step and is not built yet.
 
 ## Features
 
