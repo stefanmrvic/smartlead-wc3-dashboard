@@ -134,7 +134,7 @@ function send(res, file) {
 // Local settings (not in the repository): which clients are "mine", clients recognised by campaign name, and where the key is kept.
 let CONFIG = {}; try { CONFIG = JSON.parse(fs.readFileSync(path.join(HERE, "config.json"), "utf8")); } catch (e) {}
 const KEY_FILE = process.env.SMARTLEAD_ENV_FILE || (CONFIG.smartleadEnvFile || "").replace(/^~/, os.homedir()) || path.join(HERE, ".env");
-const plain = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, ""), MINE = (CONFIG.myClients || []).map(plain), isMine = c => MINE.some(k => plain(c.company).includes(k) || plain(c.name).includes(k));
+const plain = t => String(t || "").toLowerCase().replace(/[^a-z0-9]/g, ""); let MINE = (CONFIG.myClients || []).map(plain); const isMine = c => MINE.some(k => plain(c.company).includes(k) || plain(c.name).includes(k));
 // Demo data: made-up clients and numbers, for trying the viewer without a Smartlead account (open the page with ?demo=1).
 const DEMO = (() => { let seed = 7; const r = () => (seed = (seed * 1664525 + 1013904223) >>> 0) / 4294967296;
   const firms = [["Meridian Logistics", "Daniel Hughes", 34], ["Carter & Lowe Recruitment", "Sophie Carter", 21], ["Ashford Legal", "James Whitmore", 14], ["Ledgerly", "Hannah Schmidt", 12], ["Oakwell Dental Group", "Dr. Rachel Moore", 9], ["Summit HR", "Michael Torres", 6], ["Clearview Analytics", "Emily Chen", 5], ["Harbour Street Studio", "Oliver Bennett", 3], ["PayBridge", "Laura Martins", 2], ["Northgate Insurance", "Peter Lang", 0], ["Brightside Marketing", "Anna Kowalski", 0]];
@@ -152,8 +152,7 @@ function smartlead(p) { // one request to Smartlead, a few at a time so its rate
   return new Promise((resolve, reject) => {
     waiting.push(async () => {
       try {
-        let key = process.env.SMARTLEAD_API_KEY;
-        if (!key) key = ((fs.readFileSync(KEY_FILE, "utf8").match(/^SMARTLEAD_API_KEY=(.*)$/m) || [])[1] || "").trim().replace(/^["']|["']$/g, "");
+        const key = readKey();
         if (!key) throw new Error("no Smartlead API key found");
         for (let attempt = 0; ; attempt++) {
           const r = await fetch("https://server.smartlead.ai/api/v1" + p + (p.includes("?") ? "&" : "?") + "api_key=" + encodeURIComponent(key));
@@ -196,29 +195,57 @@ async function clients() {
   for (const c of list) for (const k of c.campaigns) stat(k.id).catch(() => {}); // the rest are fetched ahead, so a click answers at once
   return list;
 }
-// KPIs: each client's leads emailed, emails sent or replies (out-of-office ones left out), this week or this month, against a target.
+// KPIs: each client's leads emailed, emails sent or positive replies, this week or this month, against a target.
 const KPI = { period: "week", metric: "leads", target: 500, targets: {}, ...(CONFIG.kpi || {}) };
 const day = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
 function periodStart() { const d = new Date(); if (KPI.period === "month") d.setDate(1); else d.setDate(d.getDate() - (d.getDay() + 6) % 7); return day(d); } // the 1st, or Monday
 const targetFor = c => { if (KPI.targets && c.name in KPI.targets) return +KPI.targets[c.name] || 0; const own = Object.entries(KPI.targets || {}).find(([k]) => plain(c.company).includes(plain(k)) || plain(c.name).includes(plain(k))); return own ? +own[1] : +KPI.target; };
-let kpiCache = null;
+let kpiCache = null, positiveNames = null;
+// The key: from the environment, else the .env file named in the settings, else the .env beside this file (where the page's Connect step puts it).
+function readKey() {
+  if (process.env.SMARTLEAD_API_KEY) return process.env.SMARTLEAD_API_KEY;
+  for (const f of [KEY_FILE, path.join(HERE, ".env")]) try { const k = ((fs.readFileSync(f, "utf8").match(/^SMARTLEAD_API_KEY=(.*)$/m) || [])[1] || "").trim().replace(/^["']|["']$/g, ""); if (k) return k; } catch (e) {}
+  return "";
+}
+// Connect: the key typed into the page is tried against Smartlead and, if it works, kept in the .env beside this file. It is never sent back.
+async function connect(body) {
+  const key = String(body.key || "").trim(); if (!/^[\w-]{10,200}$/.test(key)) throw new Error("That does not look like a Smartlead API key.");
+  const r = await fetch("https://server.smartlead.ai/api/v1/client/?api_key=" + encodeURIComponent(key)); if (!r.ok) throw new Error("Smartlead did not accept that key.");
+  const file = path.join(HERE, ".env"); let text = ""; try { text = fs.readFileSync(file, "utf8"); } catch (e) {}
+  text = /^SMARTLEAD_API_KEY=.*$/m.test(text) ? text.replace(/^SMARTLEAD_API_KEY=.*$/m, "SMARTLEAD_API_KEY=" + key) : text + (text && !text.endsWith("\n") ? "\n" : "") + "SMARTLEAD_API_KEY=" + key + "\n";
+  fs.writeFileSync(file, text, { mode: 0o600 }); clientCache = null; kpiCache = null; return { ok: true };
+}
+// Positive replies in the period: leads who replied since it began and whose reply Smartlead has put in a category it counts as positive.
+async function positive(id, from) {
+  try {
+    positiveNames = positiveNames || smartlead("/leads/fetch-categories").then(list => new Set(list.filter(c => c.sentiment_type === "positive").map(c => c.name)), () => new Set(["Interested", "Meeting Request"]));
+    const good = await positiveNames, since = new Date(from + "T00:00:00").getTime(), leads = new Set();
+    for (let offset = 0; offset < 2000; offset += 100) {
+      const page = await smartlead(`/campaigns/${id}/statistics?email_status=replied&limit=100&offset=${offset}`), rows = page.data || [];
+      for (const r of rows) if (good.has(r.lead_category) && r.reply_time && new Date(r.reply_time).getTime() >= since) leads.add(r.lead_email);
+      if (rows.length < 100) break;
+    }
+    return leads.size;
+  } catch (e) { return 0; }
+}
 async function kpi(demo) {
   const from = periodStart(), base = { period: KPI.period, metric: KPI.metric, from, configured: !!demo || !!KPI.configured };
   if (demo) return { ...base, clients: DEMO.list.filter(c => c.active).map((c, i) => { const target = 500 + (i % 3) * 250, value = demo === "hit" ? target + 1 + i % 4 : Math.round(target * [1.4, 0.6, 1.1, 0.3, 1.8, 0.9, 1.0, 0.2, 1.2][i % 9]); return { name: c.name, value, target, hit: value >= target }; }) };
   if (kpiCache && kpiCache.from === from && Date.now() - kpiCache.at < 10 * 60 * 1000) return kpiCache.result;
   const list = (await clients()).filter(c => c.active), to = day(new Date());
   const result = { ...base, clients: await Promise.all(list.map(async c => {
-    const parts = await Promise.all(c.campaigns.map(k => smartlead(`/campaigns/${k.id}/analytics-by-date?start_date=${from}&end_date=${to}`).then(a => KPI.metric === "leads" ? +a.unique_sent_count || 0 : KPI.metric === "sent" ? +a.sent_count || 0 : +(a.non_ooo_reply_count ?? a.reply_count) || 0, () => 0)));
+    const parts = await Promise.all(c.campaigns.map(k => KPI.metric === "positive" ? positive(k.id, from) : smartlead(`/campaigns/${k.id}/analytics-by-date?start_date=${from}&end_date=${to}`).then(a => KPI.metric === "sent" ? +a.sent_count || 0 : +a.unique_sent_count || 0, () => 0)));
     const value = parts.reduce((n, v) => n + v, 0), target = targetFor(c); return { name: c.name, value, target, hit: target > 0 && value >= target }; // a target of 0 means the client has no KPI
   })) };
   kpiCache = { at: Date.now(), from, result }; return result;
 }
 // The targets are set in the page on first use and kept in config.json.
 function saveKpi(body) {
-  const period = body.period === "month" ? "month" : "week", metric = ["leads", "sent", "replies"].includes(body.metric) ? body.metric : "leads", targets = {};
+  const period = body.period === "month" ? "month" : "week", metric = ["leads", "sent", "positive"].includes(body.metric) ? body.metric : "leads", targets = {};
   for (const [name, n] of Object.entries(body.targets || {})) if (typeof name === "string" && name.length < 200 && Number.isFinite(+n) && +n >= 0) targets[name] = Math.round(+n);
   Object.assign(KPI, { period, metric, targets, configured: true }); kpiCache = null;
   let file = {}; try { file = JSON.parse(fs.readFileSync(path.join(HERE, "config.json"), "utf8")); } catch (e) {}
+  if (Array.isArray(body.mine)) { file.myClients = body.mine.filter(n => typeof n === "string" && n.length < 200); MINE = file.myClients.map(plain); clientCache = null; } // which clients are "mine" is chosen on the same screen
   file.kpi = { period, metric, target: KPI.target, targets, configured: true }; fs.writeFileSync(path.join(HERE, "config.json"), JSON.stringify(file, null, 2));
   return { ok: true };
 }
@@ -236,6 +263,12 @@ http.createServer((req, res) => {
   if (url === "/mapname") return res.writeHead(200, { "Content-Type": "text/plain; charset=utf-8", "Cache-Control": "no-cache" }).end(path.basename(MAP, path.extname(MAP)));
   if (url === "/stats") return stats(new URL(req.url, "http://x").searchParams).then(v => res.writeHead(200, { "Content-Type": "application/json; charset=utf-8", "Cache-Control": "no-cache" }).end(JSON.stringify(v)),
     e => res.writeHead(502, { "Content-Type": "application/json" }).end(JSON.stringify({ error: String(e.message || e) })));
+  if (url === "/status") return res.writeHead(200, { "Content-Type": "application/json", "Cache-Control": "no-cache" }).end(JSON.stringify({ connected: !!readKey(), configured: !!KPI.configured }));
+  if (url === "/connect" && req.method === "POST") {
+    if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin || "") || !/json/.test(req.headers["content-type"] || "")) return res.writeHead(403).end();
+    let text = ""; req.on("data", d => { text += d; if (text.length > 1e4) req.destroy(); });
+    return req.on("end", () => Promise.resolve().then(() => connect(JSON.parse(text))).then(v => res.writeHead(200, { "Content-Type": "application/json" }).end(JSON.stringify(v)), e => res.writeHead(400, { "Content-Type": "application/json" }).end(JSON.stringify({ error: String(e.message || e) }))));
+  }
   if (url === "/kpi-config" && req.method === "POST") { // only the page itself may change the targets
     if (!/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(req.headers.origin || "") || !/json/.test(req.headers["content-type"] || "")) return res.writeHead(403).end();
     let text = ""; req.on("data", d => { text += d; if (text.length > 1e5) req.destroy(); });

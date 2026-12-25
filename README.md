@@ -29,7 +29,7 @@ In the middle, the Lich King waits frozen in a block of ice in front of the thro
 
 The awakening is the celebration. The viewer tracks every client's KPI for the week or month, and **when all clients in view are on target, the Lich King is awakened automatically** (once per period).
 
-- **Targets are yours to set.** The first time you open the viewer with your own account it lists your clients and asks for each one's target: leads emailed, emails sent or replies, per week or per month. Enter 0 to leave a client out. **KPI targets** in the top bar reopens it
+- **Targets are yours to set.** The first time you open the viewer with your own account it lists your clients and asks for each one's target: leads emailed, emails sent or positive replies, per week or per month. Enter 0 to leave a client out. On the same screen you tick which clients are yours, for the **My clients** view. **Set up bases** in the top bar reopens it
 - Nothing is judged, and nothing awakens, until the targets are saved
 - The top-left box shows progress, for example *KPIs this week: 5 of 9 clients on target*
 - A client on target gets a ★ on its flag; click the flag or hero to see its number against its target
@@ -70,20 +70,25 @@ Then open http://localhost:8791/?demo=1 for the demo data. The port can be chang
 
 ### Use your own Smartlead account
 
-Put your key in a `.env` file next to `server.mjs` (it is git-ignored), then open the page without `?demo=1`:
+Open http://localhost:8791 without `?demo=1`. On a new install you get a welcome screen:
 
-```
-SMARTLEAD_API_KEY=your-key
-```
+<p align="center"><img src="docs/welcome.jpg" alt="The welcome screen: connect Smartlead or load dummy data" width="700"></p>
+
+- **Connect and set up bases**: paste your Smartlead API key. It is checked against Smartlead, saved to a git-ignored `.env` file beside `server.mjs`, and never sent anywhere else. Your clients and their active campaigns are then pulled from your account, and you choose each client's KPI target and which clients are yours.
+- **Load dummy data**: look around with made-up clients first.
+
+Later, **Set up bases** in the top bar reopens the setup screen, and **Load dummy data** / **Use my Smartlead** switches between the two.
+
+You can also set `SMARTLEAD_API_KEY` in the environment or in that `.env` file yourself.
 
 Optionally copy `config.example.json` to `config.json` to set:
 
 | Setting | What it does |
 | --- | --- |
-| `myClients` | Names shown under **My clients** (matched against company or account name) |
+| `myClients` | Written by the **Set up bases** screen: the clients ticked as yours |
 | `unattachedClients` | Clients whose campaigns are not attached to a Smartlead client account, recognised by how their campaign names start |
 | `smartleadEnvFile` | Another `.env` file to read the key from |
-| `kpi` | Written by the **KPI targets** screen; you don't need to edit it by hand |
+| `kpi` | Written by the **Set up bases** screen; you don't need to edit it by hand |
 
 ## Controls
 
